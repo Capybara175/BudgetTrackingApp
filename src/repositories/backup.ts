@@ -1,0 +1,216 @@
+import type { Database, SqlExecutor, SqlValue } from '../db/database.ts';
+import { isSupportedCurrency } from '../domain/currency.ts';
+import { ValidationError } from '../domain/errors.ts';
+import { nameKey } from './helpers.ts';
+
+/**
+ * Everything the app stores, parents before the tables that refer to them. A test compares this
+ * with the real schema. When a migration changes it, increase `VERSION` and convert older files.
+ */
+export const BACKUP_COLUMNS = {
+  categories: ['id', 'name', 'type', 'is_built_in', 'is_archived', 'created_at', 'updated_at'],
+  accounts: [
+    'id',
+    'name',
+    'account_type',
+    'currency_code',
+    'opening_balance_minor',
+    'is_archived',
+    'created_at',
+    'updated_at',
+  ],
+  transactions: [
+    'id',
+    'amount_minor',
+    'type',
+    'currency_code',
+    'transaction_date',
+    'category_id',
+    'account_id',
+    'note',
+    'created_at',
+    'updated_at',
+  ],
+  recurring_transactions: [
+    'id',
+    'amount_minor',
+    'type',
+    'currency_code',
+    'category_id',
+    'account_id',
+    'note',
+    'frequency',
+    'start_date',
+    'end_date',
+    'added_count',
+    'created_at',
+    'updated_at',
+  ],
+  settings: ['id', 'preferred_currency_code'],
+} as const;
+
+type Table = keyof typeof BACKUP_COLUMNS;
+const TABLES = Object.keys(BACKUP_COLUMNS) as Table[];
+type Row = Record<string, SqlValue>;
+
+const FORMAT = 'budget-tracker-backup';
+const VERSION = 1;
+
+interface Backup {
+  createdAt: string;
+  tables: Record<Table, Row[]>;
+}
+
+export interface BackupPreview {
+  createdAt: string;
+  transactions: number;
+  accounts: number;
+  categories: number;
+  recurring: number;
+  /** Transactions now in the app, which restoring would remove. */
+  replacedTransactions: number;
+}
+
+export interface BackupRepository {
+  /** The whole database as JSON text. It is not encrypted. */
+  create(): Promise<string>;
+  /** Tries the file out and describes it, without changing anything. Throws `ValidationError` if it is not usable. */
+  preview(text: string): Promise<BackupPreview>;
+  /** Replaces all data with the backup or, if anything is wrong with it, changes nothing. */
+  restore(text: string): Promise<void>;
+}
+
+export function createBackupRepository(db: Database, now: () => Date = () => new Date()): BackupRepository {
+  return {
+    create: () =>
+      // One transaction, so that all tables are read at the same moment.
+      db.transaction(async (tx) => {
+        const tables: Partial<Record<Table, Row[]>> = {};
+        for (const table of TABLES) {
+          // Row order settles the order of transactions added at the same instant.
+          tables[table] = await tx.getAll<Row>(`SELECT ${BACKUP_COLUMNS[table].join(', ')} FROM ${table} ORDER BY rowid`);
+        }
+        return JSON.stringify({ format: FORMAT, version: VERSION, createdAt: now().toISOString(), tables });
+      }),
+
+    async preview(text) {
+      const { createdAt, tables } = readBackup(text);
+      await tryOut(db, tables);
+      const current = await db.getFirst<{ count: number }>('SELECT COUNT(*) AS count FROM transactions');
+      return {
+        createdAt,
+        transactions: tables.transactions.length,
+        accounts: tables.accounts.length,
+        categories: tables.categories.length,
+        recurring: tables.recurring_transactions.length,
+        replacedTransactions: current?.count ?? 0,
+      };
+    },
+
+    async restore(text) {
+      const { tables } = readBackup(text);
+      await db.transaction((tx) => replaceAll(tx, tables));
+    },
+  };
+}
+
+async function replaceAll(tx: SqlExecutor, tables: Backup['tables']): Promise<void> {
+  for (const table of [...TABLES].reverse()) await tx.run(`DELETE FROM ${table}`);
+  for (const table of TABLES) await insertRows(tx, table, tables[table]);
+}
+
+/** Restores and then always rolls back, so that a bad file is found before the user confirms. */
+async function tryOut(db: Database, tables: Backup['tables']): Promise<void> {
+  const undo = new Error('Undo the trial restore');
+  try {
+    await db.transaction(async (tx) => {
+      await replaceAll(tx, tables);
+      throw undo;
+    });
+  } catch (error) {
+    if (error !== undo) throw error;
+  }
+}
+
+/** The schema's own rules do most of the checking: types, amounts, dates and references. */
+async function insertRows(tx: SqlExecutor, table: Table, rows: Row[]): Promise<void> {
+  // Table and column names come only from `BACKUP_COLUMNS`; every value is a bound parameter.
+  const columns = BACKUP_COLUMNS[table];
+  const sql = `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`;
+  for (const row of rows) {
+    try {
+      await tx.run(sql, columns.map((column) => row[column] ?? null));
+    } catch (error) {
+      // SQLite's wording when a value breaks a rule. Anything else, such as a full phone, is not
+      // the file's fault, and saying so could make the user throw away a good backup.
+      if (error instanceof Error && /constraint failed|cannot store/i.test(error.message)) throw damaged(error);
+      throw refuse('The backup could not be restored, perhaps because the phone is full. Nothing was changed', error);
+    }
+  }
+}
+
+const refuse = (message: string, cause?: unknown) =>
+  Object.assign(new ValidationError([{ field: 'file', message }]), { cause });
+const damaged = (cause?: unknown) => refuse('This backup file is damaged. Nothing was changed', cause);
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+function readBackup(text: string): Backup {
+  let file: unknown;
+  try {
+    file = JSON.parse(text);
+  } catch {
+    // Handled below. The parser's own message could quote the file, so it is not passed on.
+  }
+  if (!isObject(file) || file.format !== FORMAT) throw refuse('This is not a Budget Tracker backup file, or it is incomplete');
+  if (typeof file.version === 'number' && file.version > VERSION) {
+    throw refuse('This backup was made by a newer version of the app. Update the app first');
+  }
+  const { createdAt, tables } = file;
+  if (file.version !== VERSION || typeof createdAt !== 'string' || !isObject(tables)) throw damaged();
+  if (Number.isNaN(Date.parse(createdAt))) throw damaged();
+
+  const rowsOf = (table: Table): Row[] => {
+    const rows = tables[table];
+    if (!Array.isArray(rows) || !rows.every((row) => isRow(row, table))) throw damaged();
+    return rows;
+  };
+  const backup: Backup = {
+    createdAt,
+    tables: {
+      categories: rowsOf('categories'),
+      accounts: rowsOf('accounts'),
+      transactions: rowsOf('transactions'),
+      recurring_transactions: rowsOf('recurring_transactions'),
+      settings: rowsOf('settings'),
+    },
+  };
+  checkBeyondSchema(backup.tables);
+  return backup;
+}
+
+function isRow(row: unknown, table: Table): row is Row {
+  return (
+    isObject(row) &&
+    BACKUP_COLUMNS[table].every((column) => {
+      const value = row[column];
+      return value === null || typeof value === 'string' || typeof value === 'number';
+    })
+  );
+}
+
+/** Rules that the repositories enforce but the database schema cannot. */
+function checkBeyondSchema(tables: Backup['tables']): void {
+  const currencies = [
+    ...[...tables.accounts, ...tables.transactions, ...tables.recurring_transactions].map((row) => row.currency_code),
+    ...tables.settings.map((row) => row.preferred_currency_code).filter((code) => code !== null),
+  ];
+  // Checked once per distinct code, because there can be many thousands of rows.
+  if (![...new Set(currencies)].every((code) => isSupportedCurrency(String(code)))) throw damaged();
+
+  const isUnique = (keys: string[]) => new Set(keys).size === keys.length;
+  if (!isUnique(tables.categories.map((row) => `${row.type}:${nameKey(String(row.name))}`))) throw damaged();
+  if (!isUnique(tables.accounts.map((row) => nameKey(String(row.name))))) throw damaged();
+  if (tables.settings.length !== 1) throw damaged();
+}

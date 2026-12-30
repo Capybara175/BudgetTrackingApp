@@ -3,7 +3,7 @@
 Offline personal finance app: Expo SDK 58, React Native, TypeScript, SQLite on the device.
 
 **Status:** Milestone 5. Transactions, categories, accounts, filters, totals, balances, recurring
-transactions, and CSV import and export, on deliberately plain screens.
+transactions, CSV import and export, and full backup and restore, on deliberately plain screens.
 
 ## Run it
 
@@ -34,7 +34,7 @@ device.
 - `src/domain`: types and currency rules, with no database or UI code
 - `src/db`: connection, transactions and migrations
 - `src/repositories`: typed data access; the only place for queries. UI code never contains SQL.
-- `src/files`: choosing and sharing CSV files
+- `src/files`: choosing and sharing files
 - `src/ui`: screens
 - `tests`: Node tests
 
@@ -88,8 +88,18 @@ Local imports include the `.ts` extension so that Node can run the same files as
   the same file twice adds nothing.
 - Missing categories and accounts are created. New accounts get the type "other" and a zero opening balance.
 - Text that a spreadsheet would run as a formula is exported with a leading apostrophe, which import removes.
-- **It is not a full backup:** it leaves out opening balances, account types, archived states, recurring
+- **It is not a full backup** (see below): it leaves out opening balances, account types, archived states, recurring
   transactions and settings.
+
+## Backup and restore
+
+- A backup is one JSON file with every row of every table (`src/repositories/backup.ts`).
+- Restoring replaces all data in one database transaction. A file that is damaged, edited into something
+  invalid, or from a newer app version is refused, and the current data stays.
+- Recurring transactions keep their position, so restoring adds what has come due since the backup and
+  nothing twice.
+- When a migration changes the schema, update `BACKUP_COLUMNS`, increase `VERSION` and convert older files. A
+  test fails until the columns match.
 
 ## Deleting and archiving
 
@@ -113,7 +123,8 @@ Each runs in its own transaction. The app refuses to open a database made by a n
 - In the app's own Android builds, cloud backup is turned off (`allowBackup: false`), so there is no
   Google Drive copy to restore after an uninstall. On Android 12+, some manufacturers' phone-to-phone
   transfer may still copy the data. Expo Go ignores this setting and uses its own backup rules.
+- Because of that, a backup file kept outside the phone is the reliable way to move or recover data.
 - On iOS the file can still be included in the user's iCloud or computer backup.
-- Exported CSV files are readable text. The app deletes its own temporary copy, but not copies you saved or
+- Backups and exported CSV files are readable text. The app deletes its own temporary copy, but not copies you saved or
   sent.
 - Do not log amounts, notes or names.

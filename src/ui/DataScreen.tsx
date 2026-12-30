@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Button, ScrollView, Text } from 'react-native';
 
+import { decodeCsv } from '../domain/csv.ts';
 import { toIsoDate } from '../domain/date.ts';
-import { deleteExports, pickCsv, shareCsv } from '../files/csv-files.ts';
+import { deleteExports, pickFile, shareFile } from '../files/files.ts';
 import { createCsvRepository, type ImportPreview } from '../repositories/csv.ts';
+import { BackupSection } from './BackupSection.tsx';
 import { messageOf, styles, type ScreenProps } from './shared.tsx';
 
 const MAX_PROBLEMS_SHOWN = 20;
@@ -38,15 +40,17 @@ export function DataScreen({ db }: ScreenProps) {
     run(async () => {
       const { text, count } = await repository.exportAll();
       if (count === 0) return 'There are no transactions to export';
-      await shareCsv(`budget-${toIsoDate(new Date())}.csv`, text);
+      await shareFile('csv', `budget-${toIsoDate(new Date())}`, text);
       return '';
     });
 
   const chooseFile = () =>
     run(async () => {
       setPending(null);
-      const text = await pickCsv();
-      if (text !== null) setPending({ text, preview: await repository.preview(text) });
+      const bytes = await pickFile('csv');
+      if (bytes === null) return '';
+      const text = decodeCsv(bytes);
+      setPending({ text, preview: await repository.preview(text) });
       return '';
     });
 
@@ -59,14 +63,23 @@ export function DataScreen({ db }: ScreenProps) {
 
   return (
     <ScrollView contentContainerStyle={styles.screen}>
-      <Text style={styles.heading}>Export</Text>
+      <BackupSection
+        db={db}
+        onRestored={() => {
+          // An open import preview was worked out from the data that has just been replaced.
+          setPending(null);
+          setMessage('');
+        }}
+      />
+
+      <Text style={styles.heading}>Export to a spreadsheet</Text>
       <Text>
         Saves all transactions as a CSV file. The file is not encrypted: anyone who has it can read it. It leaves out
         opening balances and recurring transactions.
       </Text>
       <Button title="Export CSV" disabled={busy} onPress={() => void exportFile()} />
 
-      <Text style={styles.heading}>Import</Text>
+      <Text style={styles.heading}>Import from a spreadsheet</Text>
       <Text>
         Needs the columns date (YYYY-MM-DD), type, amount, currency and category. Account and note are optional. You
         can check the result before anything is saved.
