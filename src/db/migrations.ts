@@ -189,4 +189,42 @@ export const migrations: readonly Migration[] = [
       CREATE INDEX budget_categories_by_category ON budget_categories (category_id, category_type);
     `,
   },
+  {
+    // Allows the frequency "workday". SQLite cannot change a CHECK, so the table is rebuilt.
+    // No other table refers to it. Everything except that CHECK is the same as in version 3.
+    version: 7,
+    sql: `
+      CREATE TABLE recurring_new (
+        id TEXT PRIMARY KEY NOT NULL,
+        amount_minor INTEGER NOT NULL CHECK (amount_minor BETWEEN 1 AND 9007199254740991),
+        type TEXT NOT NULL CHECK (type IN ('income', 'expense')),
+        currency_code TEXT NOT NULL CHECK (currency_code GLOB '[A-Z][A-Z][A-Z]'),
+        category_id TEXT NOT NULL,
+        account_id TEXT,
+        note TEXT,
+        frequency TEXT NOT NULL CHECK (frequency IN ('daily', 'workday', 'weekly', 'monthly', 'yearly')),
+        start_date TEXT NOT NULL CHECK (date(start_date) IS start_date),
+        end_date TEXT CHECK (end_date IS NULL OR (date(end_date) IS end_date AND end_date >= start_date)),
+        added_count INTEGER NOT NULL DEFAULT 0 CHECK (added_count >= 0),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (category_id, type) REFERENCES categories (id, type)
+          ON DELETE RESTRICT ON UPDATE RESTRICT,
+        FOREIGN KEY (account_id, currency_code) REFERENCES accounts (id, currency_code)
+          ON DELETE RESTRICT ON UPDATE RESTRICT
+      ) STRICT;
+
+      INSERT INTO recurring_new (id, amount_minor, type, currency_code, category_id, account_id, note, frequency,
+                                 start_date, end_date, added_count, created_at, updated_at)
+      SELECT id, amount_minor, type, currency_code, category_id, account_id, note, frequency,
+             start_date, end_date, added_count, created_at, updated_at
+      FROM recurring_transactions ORDER BY rowid;
+
+      DROP TABLE recurring_transactions;
+      ALTER TABLE recurring_new RENAME TO recurring_transactions;
+
+      CREATE INDEX recurring_by_category ON recurring_transactions (category_id, type);
+      CREATE INDEX recurring_by_account ON recurring_transactions (account_id, currency_code);
+    `,
+  },
 ];

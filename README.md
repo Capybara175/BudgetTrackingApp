@@ -85,7 +85,12 @@ Local imports include the `.ts` extension so that Node can run the same files as
   each one is added exactly once.
 - Dates are counted from the start date: monthly from the 31st gives 28 February, then 31 March.
 - The start date can be at most a year ago, so that a mistyped year cannot add years of transactions.
-- They cannot be edited. To change one, delete it and add a new one; what it already added stays.
+- "Every work day" means Monday to Friday. Holidays are not known.
+- Editing one affects only the future. Anything already due is first added as it was, and the next date is always after
+  today, so no date is added twice. Extending one that has ended does not fill in the time in between.
+- Saving an edit without changing the frequency or next date keeps the original pattern, such as the 31st.
+- To stop one, set an end date or delete it. What it already added stays. After moving the next date, an end date before
+  that date is refused, so delete it to stop it sooner.
 
 ## Budgets
 

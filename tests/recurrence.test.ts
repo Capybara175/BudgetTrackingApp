@@ -17,3 +17,18 @@ for (const [start, frequency, expected] of cases) {
     assert.deepEqual(expected.map((_, index) => occurrenceDate(start, frequency, index)), expected);
   });
 }
+
+test('work days run from Monday to Friday and skip weekends', () => {
+  const dates = (start: string, count: number) =>
+    Array.from({ length: count }, (_, index) => occurrenceDate(start, 'workday', index));
+  // 1 January 2026 is a Thursday.
+  assert.deepEqual(dates('2026-01-01', 4), ['2026-01-01', '2026-01-02', '2026-01-05', '2026-01-06']);
+  assert.deepEqual(dates('2026-01-03', 2), ['2026-01-05', '2026-01-06']);
+  assert.deepEqual(dates('2026-01-04', 2), ['2026-01-05', '2026-01-06']);
+  for (const start of ['2026-01-01', '2026-01-02', '2026-01-03', '2026-01-04', '2026-01-05']) {
+    const all = dates(start, 600);
+    assert.equal(new Set(all).size, 600);
+    assert.ok(all.every((date) => ![0, 6].includes(new Date(date).getUTCDay())), start);
+    assert.deepEqual(all, [...all].sort());
+  }
+});

@@ -80,7 +80,8 @@ const TABLES = Object.keys(BACKUP_COLUMNS) as Table[];
 type Row = Record<string, SqlValue>;
 
 const FORMAT = 'budget-tracker-backup';
-const VERSION = 4;
+/** Version 5 only added the frequency "workday", which older versions of the app do not know. */
+const VERSION = 5;
 
 interface Backup {
   createdAt: string;

@@ -46,7 +46,7 @@ async function setupSample() {
   for (const note of ['first', 'second "quoted" é ₱\n', null]) {
     await app.transactions.create({ ...base, amountMinor: 1050, transactionDate: '2026-01-10', note });
   }
-  await app.recurring.create({ ...base, amountMinor: 700, note: 'Food', frequency: 'daily', startDate: '2026-01-14', endDate: null });
+  await app.recurring.create({ ...base, amountMinor: 700, note: 'Food', frequency: 'workday', startDate: '2026-01-14', endDate: null });
   await app.recurring.addDue();
   await app.categories.setArchived('builtin-expense-health', true);
   await app.categories.rename('builtin-expense-food', 'Groceries');
@@ -220,6 +220,16 @@ test('a version 3 backup, made before budgets existed, still restores', async ()
   const target = await setupSample();
   await target.backup.restore(JSON.stringify(file));
   assert.deepEqual(await target.everything(), { ...(await source.everything()), budgets: [] });
+});
+
+test('a version 4 backup, made before work days existed, still restores', async () => {
+  const source = await setupSample();
+  const file = JSON.parse(await source.backup.create()) as BackupFile;
+  assert.equal(file.version, 5);
+  file.version = 4;
+  const target = await setup();
+  await target.backup.restore(JSON.stringify(file));
+  assert.deepEqual(await target.everything(), await source.everything());
 });
 
 test('a full phone is not reported as a damaged file', async () => {

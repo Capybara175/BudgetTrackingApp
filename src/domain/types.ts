@@ -4,7 +4,7 @@ export type TransactionType = 'income' | 'expense';
 export const ACCOUNT_TYPES = ['cash', 'bank', 'credit_card', 'e_wallet', 'other'] as const;
 export type AccountType = (typeof ACCOUNT_TYPES)[number];
 
-export const FREQUENCIES = ['daily', 'weekly', 'monthly', 'yearly'] as const;
+export const FREQUENCIES = ['daily', 'workday', 'weekly', 'monthly', 'yearly'] as const;
 export type Frequency = (typeof FREQUENCIES)[number];
 
 /** Calendar date, `YYYY-MM-DD`, with no time or time zone. */
@@ -54,10 +54,11 @@ export interface RecurringTransaction
   extends Pick<Transaction, 'amountMinor' | 'type' | 'currencyCode' | 'categoryId' | 'accountId' | 'note'> {
   id: string;
   frequency: Frequency;
+  /** Where the dates are counted from. Editing the schedule moves it. */
   startDate: IsoDate;
   /** Last day on which a transaction may be added; null to continue until stopped. */
   endDate: IsoDate | null;
-  /** How many transactions it has added so far, which determines the next date. */
+  /** How many dates since the start date have been dealt with, which determines the next date. */
   addedCount: number;
   createdAt: IsoTimestamp;
   updatedAt: IsoTimestamp;
