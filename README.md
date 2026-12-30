@@ -3,7 +3,7 @@
 Offline personal finance app: Expo SDK 58, React Native, TypeScript, SQLite on the device.
 
 **Status:** Transactions, categories, accounts, filters, totals, balances, recurring transactions, savings
-goals, budgets, CSV import and export, and full backup and restore, on deliberately plain screens.
+goals, budgets, CSV import and export, full backup and restore, and erasing all data, on deliberately plain screens.
 
 ## Run it
 
@@ -146,6 +146,15 @@ Local imports include the `.ts` extension so that Node can run the same files as
   nothing twice.
 - When a migration changes the schema, update `BACKUP_COLUMNS`, increase `VERSION` and convert older files. A
   test fails until the columns match.
+
+## Erasing all data
+
+- The user confirms twice and is offered a backup first. Afterwards the database is the same as in a new install.
+- `src/repositories/erase.ts` removes every table and runs the app's own migrations again, in one database transaction:
+  if anything fails, nothing is erased.
+- SQLite's files are then compacted, so that deleted text does not stay readable in them. If the app is closed at that
+  moment or compacting fails, the data is still gone from the app, but old text may remain in the files. Phone storage
+  may also keep old copies that the app cannot reach, and files saved or sent elsewhere are not deleted.
 
 ## Deleting and archiving
 

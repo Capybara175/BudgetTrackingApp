@@ -6,6 +6,7 @@ import { toIsoDate } from '../domain/date.ts';
 import { deleteExports, pickFile, shareFile } from '../files/files.ts';
 import { createCsvRepository, type ImportPreview } from '../repositories/csv.ts';
 import { BackupSection } from './BackupSection.tsx';
+import { EraseSection } from './EraseSection.tsx';
 import { messageOf, styles, type ScreenProps } from './shared.tsx';
 
 const MAX_PROBLEMS_SHOWN = 20;
@@ -15,6 +16,8 @@ export function DataScreen({ db }: ScreenProps) {
   const [pending, setPending] = useState<{ text: string; preview: ImportPreview } | null>(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  /** Increased when erasing, to start the backup section again without what it had read. */
+  const [erasures, setErasures] = useState(0);
 
   useEffect(() => {
     try {
@@ -64,6 +67,7 @@ export function DataScreen({ db }: ScreenProps) {
   return (
     <ScrollView contentContainerStyle={styles.screen}>
       <BackupSection
+        key={erasures}
         db={db}
         onRestored={() => {
           // An open import preview was worked out from the data that has just been replaced.
@@ -95,6 +99,15 @@ export function DataScreen({ db }: ScreenProps) {
           <Button title="Cancel" disabled={busy} onPress={() => setPending(null)} />
         </>
       ) : null}
+
+      <EraseSection
+        db={db}
+        onErasing={() => {
+          setPending(null);
+          setMessage('');
+          setErasures((current) => current + 1);
+        }}
+      />
     </ScrollView>
   );
 }
