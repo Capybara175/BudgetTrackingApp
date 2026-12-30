@@ -1,4 +1,3 @@
-import { TextInput } from 'react-native';
 
 import { isSupportedCurrency } from '../domain/currency.ts';
 import { ValidationError } from '../domain/errors.ts';
@@ -6,7 +5,9 @@ import { parseAmount } from '../domain/money.ts';
 import type { Account, Category, TransactionType } from '../domain/types.ts';
 import { AmountField } from './AmountField.tsx';
 import { DateField } from './DateField.tsx';
-import { labelOf, Options, styles } from './shared.tsx';
+import { useDisplay } from './display.tsx';
+import { TextInput } from './elements.tsx';
+import { Options } from './shared.tsx';
 
 /** What has been typed or chosen, before it is checked. */
 export interface FieldValues {
@@ -76,6 +77,7 @@ export function TransactionFields({
   startWithKeypad = false,
   onChange,
 }: Props) {
+  const { t, labelOf, styles } = useDisplay();
   const categoryOptions = categories.filter(
     ({ id, type, isArchived }) => type === values.type && (!isArchived || id === editing?.categoryId),
   );
@@ -91,8 +93,8 @@ export function TransactionFields({
     <>
       <Options
         options={[
-          { value: 'expense', label: 'expense' },
-          { value: 'income', label: 'income' },
+          { value: 'expense', label: t('expense') },
+          { value: 'income', label: t('income') },
         ]}
         selected={values.type}
         onSelect={(type) => onChange({ type, categoryId: values.type === type ? values.categoryId : '' })}
@@ -105,8 +107,8 @@ export function TransactionFields({
       />
       <TextInput
         style={styles.input}
-        accessibilityLabel="Currency code"
-        placeholder="Currency code, such as PHP"
+        accessibilityLabel={t('Currency code')}
+        placeholder={t('Currency code, such as PHP')}
         autoCapitalize="characters"
         autoCorrect={false}
         maxLength={3}
@@ -127,7 +129,7 @@ export function TransactionFields({
       {accountOptions.length > 0 ? (
         <Options
           options={[
-            { value: null, label: 'no account' },
+            { value: null, label: t('no account') },
             ...accountOptions.map((account) => ({ value: account.id, label: labelOf(account) })),
           ]}
           selected={values.accountId}
@@ -136,8 +138,8 @@ export function TransactionFields({
       ) : null}
       <TextInput
         style={styles.input}
-        accessibilityLabel="Name or note"
-        placeholder="Name or note (optional)"
+        accessibilityLabel={t('Name or note')}
+        placeholder={t('Name or note (optional)')}
         value={values.note}
         onChangeText={(note) => onChange({ note })}
       />

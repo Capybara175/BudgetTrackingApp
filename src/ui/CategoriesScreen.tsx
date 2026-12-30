@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, ScrollView, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
+import { ScrollView, View, type ScrollViewInstance } from 'react-native';
 
 import type { Category, TransactionType } from '../domain/types.ts';
 import { createCategoriesRepository } from '../repositories/categories.ts';
-import { alertProblem, confirmDelete, labelOf, messageOf, Options, styles, type ScreenProps } from './shared.tsx';
+import { useDisplay } from './display.tsx';
+import { Button, Text, TextInput } from './elements.tsx';
+import { Options, type ScreenProps } from './shared.tsx';
 
 export function CategoriesScreen({ db }: ScreenProps) {
+  const { t, messageOf, labelOf, alertProblem, confirmDelete, styles } = useDisplay();
   const [repository] = useState(() => createCategoriesRepository(db));
   const [categories, setCategories] = useState<Category[]>([]);
   const [type, setType] = useState<TransactionType>('expense');
@@ -27,7 +30,7 @@ export function CategoriesScreen({ db }: ScreenProps) {
     return () => {
       active = false;
     };
-  }, [repository]);
+  }, [repository, messageOf]);
 
   function reset() {
     setProblem('');
@@ -72,8 +75,8 @@ export function CategoriesScreen({ db }: ScreenProps) {
     >
       <Options
         options={[
-          { value: 'expense', label: 'expense' },
-          { value: 'income', label: 'income' },
+          { value: 'expense', label: t('expense') },
+          { value: 'income', label: t('income') },
         ]}
         selected={type}
         onSelect={(value) => {
@@ -81,11 +84,15 @@ export function CategoriesScreen({ db }: ScreenProps) {
           reset();
         }}
       />
-      <Text style={styles.heading}>{renaming ? `Rename ${renaming.name}` : `New ${type} category`}</Text>
+      <Text style={styles.heading}>
+        {renaming
+          ? t('Rename {name}', { name: renaming.name })
+          : t(type === 'income' ? 'New income category' : 'New expense category')}
+      </Text>
       <TextInput
         style={styles.input}
-        accessibilityLabel="Category name"
-        placeholder="Name"
+        accessibilityLabel={t('Category name')}
+        placeholder={t('Name')}
         value={name}
         onChangeText={setName}
       />
@@ -94,8 +101,8 @@ export function CategoriesScreen({ db }: ScreenProps) {
           {problem}
         </Text>
       ) : null}
-      <Button title={renaming ? 'Save name' : 'Add category'} onPress={() => void save()} />
-      {renaming ? <Button title="Cancel" onPress={reset} /> : null}
+      <Button title={t(renaming ? 'Save name' : 'Add category')} onPress={() => void save()} />
+      {renaming ? <Button title={t('Cancel')} onPress={reset} /> : null}
 
       {categories
         .filter((category) => category.type === type)
@@ -104,7 +111,7 @@ export function CategoriesScreen({ db }: ScreenProps) {
             <Text>{labelOf(category)}</Text>
             <View style={styles.row}>
               <Button
-                title="Rename"
+                title={t('Rename')}
                 onPress={() => {
                   setProblem('');
                   setRenaming(category);
@@ -113,13 +120,13 @@ export function CategoriesScreen({ db }: ScreenProps) {
                 }}
               />
               <Button
-                title={category.isArchived ? 'Restore' : 'Archive'}
+                title={t(category.isArchived ? 'Restore' : 'Archive')}
                 onPress={() => void runOnItem(() => repository.setArchived(category.id, !category.isArchived))}
               />
               {category.isBuiltIn ? null : (
                 <Button
-                  title="Delete"
-                  color="#b00020"
+                  title={t('Delete')}
+                  isDanger
                   onPress={() => confirmDelete('category', () => void remove(category.id))}
                 />
               )}

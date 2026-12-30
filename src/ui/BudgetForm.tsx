@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Button, Text, TextInput, View } from 'react-native';
+import { View } from 'react-native';
 
 import { limitsToCopy, type CategoryLimit } from '../domain/budgets.ts';
 import { isSupportedCurrency } from '../domain/currency.ts';
@@ -7,8 +7,10 @@ import { toIsoDate } from '../domain/date.ts';
 import { ValidationError } from '../domain/errors.ts';
 import { formatAmount, parseAmount } from '../domain/money.ts';
 import { periodContaining, type PeriodKind, type PeriodRules } from '../domain/period.ts';
+import type { PlainText } from '../domain/translate.ts';
 import type { BudgetInput, BudgetWithProgress } from '../repositories/budgets.ts';
-import { messageOf, styles } from './shared.tsx';
+import { useDisplay } from './display.tsx';
+import { Button, Text, TextInput } from './elements.tsx';
 
 interface Props {
   budgets: BudgetWithProgress[];
@@ -20,7 +22,7 @@ interface Props {
   onCancel(): void;
 }
 
-const PERIODS: [title: string, kind: PeriodKind, offset: number][] = [
+const PERIODS: [title: PlainText, kind: PeriodKind, offset: number][] = [
   ['This week', 'week', 0],
   ['This month', 'month', 0],
   ['Next month', 'month', 1],
@@ -29,6 +31,7 @@ const PERIODS: [title: string, kind: PeriodKind, offset: number][] = [
 ];
 
 export function BudgetForm({ budgets, preferredCurrency, periodRules, editing, onSave, onCancel }: Props) {
+  const { t, messageOf, styles } = useDisplay();
   const [values, setValues] = useState(() => {
     const month = periodContaining(toIsoDate(new Date()), 'month', periodRules);
     return {
@@ -70,12 +73,12 @@ export function BudgetForm({ budgets, preferredCurrency, periodRules, editing, o
 
   return (
     <>
-      <Text style={styles.heading}>{editing ? 'Edit budget' : 'New budget'}</Text>
+      <Text style={styles.heading}>{t(editing ? 'Edit budget' : 'New budget')}</Text>
       <View style={styles.row}>
         {PERIODS.map(([title, kind, offset]) => (
           <Button
             key={title}
-            title={title}
+            title={t(title)}
             onPress={() => {
               const { from, to } = periodContaining(toIsoDate(new Date()), kind, periodRules, offset);
               change({ startDate: from, endDate: to });
@@ -86,28 +89,28 @@ export function BudgetForm({ budgets, preferredCurrency, periodRules, editing, o
       <View style={styles.row}>
         <TextInput
           style={[styles.input, styles.grow]}
-          accessibilityLabel="First day"
-          placeholder="From (YYYY-MM-DD)"
+          accessibilityLabel={t('First day')}
+          placeholder={t('From (YYYY-MM-DD)')}
           keyboardType="numbers-and-punctuation"
           value={values.startDate}
           onChangeText={(text) => change({ startDate: text })}
         />
         <TextInput
           style={[styles.input, styles.grow]}
-          accessibilityLabel="Last day"
-          placeholder="To (YYYY-MM-DD)"
+          accessibilityLabel={t('Last day')}
+          placeholder={t('To (YYYY-MM-DD)')}
           keyboardType="numbers-and-punctuation"
           value={values.endDate}
           onChangeText={(text) => change({ endDate: text })}
         />
       </View>
       {editing ? (
-        <Text>Currency: {editing.currencyCode}</Text>
+        <Text>{t('Currency: {currency}', { currency: editing.currencyCode })}</Text>
       ) : (
         <TextInput
           style={styles.input}
-          accessibilityLabel="Currency code"
-          placeholder="Currency code, such as PHP"
+          accessibilityLabel={t('Currency code')}
+          placeholder={t('Currency code, such as PHP')}
           autoCapitalize="characters"
           autoCorrect={false}
           maxLength={3}
@@ -117,15 +120,15 @@ export function BudgetForm({ budgets, preferredCurrency, periodRules, editing, o
       )}
       <TextInput
         style={styles.input}
-        accessibilityLabel="Overall limit"
-        placeholder="Overall limit, such as 20000"
+        accessibilityLabel={t('Overall limit')}
+        placeholder={t('Overall limit, such as 20000')}
         keyboardType="numbers-and-punctuation"
         value={values.limit}
         onChangeText={(limit) => change({ limit })}
       />
       {previous ? (
         <Button
-          title={`Copy budget ${previous.startDate} to ${previous.endDate}`}
+          title={t('Copy budget {from} to {to}', { from: previous.startDate, to: previous.endDate })}
           onPress={() => {
             change({ limit: formatAmount(previous.limitMinor, currencyCode) });
             setCopied({ currencyCode, categories: previous.categories });
@@ -134,8 +137,8 @@ export function BudgetForm({ budgets, preferredCurrency, periodRules, editing, o
       ) : null}
       {copiedLimits.length > 0 ? (
         <View style={styles.row}>
-          <Text>Category limits to copy: {copiedLimits.length}</Text>
-          <Button title="Do not copy them" onPress={() => setCopied(null)} />
+          <Text>{t('Category limits to copy: {count}', { count: copiedLimits.length })}</Text>
+          <Button title={t('Do not copy them')} onPress={() => setCopied(null)} />
         </View>
       ) : null}
       {problem ? (
@@ -143,8 +146,8 @@ export function BudgetForm({ budgets, preferredCurrency, periodRules, editing, o
           {problem}
         </Text>
       ) : null}
-      <Button title={editing ? 'Save budget' : 'Add budget'} onPress={() => void save()} />
-      <Button title="Cancel" onPress={onCancel} />
+      <Button title={t(editing ? 'Save budget' : 'Add budget')} onPress={() => void save()} />
+      <Button title={t('Cancel')} onPress={onCancel} />
     </>
   );
 }

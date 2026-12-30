@@ -1,14 +1,10 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, G } from 'react-native-svg';
 
-import { formatAmount } from '../domain/money.ts';
 import { ringSlices, shares } from '../domain/ring.ts';
 import type { CategorySpending } from '../repositories/reports.ts';
-import { styles } from './shared.tsx';
-
-/** In this order neighbors stay distinguishable with color blindness. Checked on white only. */
-const COLORS = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac'];
-const REST_COLOR = '#767676';
+import { useDisplay } from './display.tsx';
+import { Text } from './elements.tsx';
 
 const SIZE = 180;
 const THICKNESS = 26;
@@ -18,8 +14,9 @@ const LENGTH = 2 * Math.PI * RADIUS;
 
 /** Expenses of one currency by category, largest first: a ring, and a list with the exact amounts. */
 export function SpendingRing({ spending }: { spending: CategorySpending[] }) {
+  const { t, money, styles, colors } = useDisplay();
   const amounts = spending.map(({ totalMinor }) => totalMinor);
-  const slices = ringSlices(amounts, COLORS.length);
+  const slices = ringSlices(amounts, colors.ring.length);
   const percentages = shares(amounts);
   const gap = slices.length > 1 ? GAP : 0;
 
@@ -38,7 +35,7 @@ export function SpendingRing({ spending }: { spending: CategorySpending[] }) {
                   cy={SIZE / 2}
                   r={RADIUS}
                   fill="none"
-                  stroke={isRest ? REST_COLOR : COLORS[index]}
+                  stroke={isRest ? colors.ringRest : colors.ring[index]}
                   strokeWidth={THICKNESS}
                   strokeDasharray={[drawn, LENGTH - drawn]}
                   strokeDashoffset={-start * LENGTH}
@@ -50,14 +47,16 @@ export function SpendingRing({ spending }: { spending: CategorySpending[] }) {
       </View>
       {spending.map(({ categoryId, categoryName, currencyCode, totalMinor }, index) => (
         <View key={categoryId} style={ownStyles.line} accessible>
-          <View style={[ownStyles.swatch, { backgroundColor: COLORS[index] ?? REST_COLOR }]} />
+          <View style={[ownStyles.swatch, { backgroundColor: colors.ring[index] ?? colors.ringRest }]} />
           <Text style={styles.grow}>{categoryName}</Text>
           <Text>
-            {formatAmount(totalMinor, currencyCode)} · {percentages[index] || '<1'}%
+            {money(totalMinor, currencyCode)} · {percentages[index] || '<1'}%
           </Text>
         </View>
       ))}
-      {spending.length > COLORS.length ? <Text>The gray part is all categories marked gray, together.</Text> : null}
+      {spending.length > colors.ring.length ? (
+        <Text>{t('The gray part is all categories marked gray, together.')}</Text>
+      ) : null}
     </>
   );
 }

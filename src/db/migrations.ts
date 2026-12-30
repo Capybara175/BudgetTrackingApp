@@ -227,4 +227,19 @@ export const migrations: readonly Migration[] = [
       CREATE INDEX recurring_by_account ON recurring_transactions (account_id, currency_code);
     `,
   },
+  {
+    // How things are shown. The defaults keep every screen as it was before.
+    version: 8,
+    sql: `
+      ALTER TABLE settings ADD COLUMN number_format TEXT NOT NULL DEFAULT 'plain'
+        CHECK (number_format IN ('plain', 'comma', 'point', 'space'));
+      ALTER TABLE settings ADD COLUMN hides_zero_decimals INTEGER NOT NULL DEFAULT 0
+        CHECK (hides_zero_decimals IN (0, 1));
+      ALTER TABLE settings ADD COLUMN appearance TEXT NOT NULL DEFAULT 'system'
+        CHECK (appearance IN ('system', 'light', 'dark'));
+      ALTER TABLE settings ADD COLUMN language TEXT NOT NULL DEFAULT 'en' CHECK (language IN ('en', 'fil'));
+      ALTER TABLE settings ADD COLUMN hides_amounts INTEGER NOT NULL DEFAULT 0 CHECK (hides_amounts IN (0, 1));
+      ALTER TABLE settings ADD COLUMN uses_haptics INTEGER NOT NULL DEFAULT 1 CHECK (uses_haptics IN (0, 1));
+    `,
+  },
 ];

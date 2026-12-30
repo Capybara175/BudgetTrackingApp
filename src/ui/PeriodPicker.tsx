@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
-import { AppState, Button, View } from 'react-native';
+import { AppState, View } from 'react-native';
 
 import { toIsoDate } from '../domain/date.ts';
 import { moveView, PERIOD_KINDS, periodContaining, type Period, type PeriodKind, type PeriodRules } from '../domain/period.ts';
 import type { IsoDate } from '../domain/types.ts';
-import { Options, styles } from './shared.tsx';
+import { useDisplay } from './display.tsx';
+import { Button } from './elements.tsx';
+import { Options } from './shared.tsx';
 
 export interface PeriodView {
   kind: PeriodKind | 'all';
@@ -28,6 +30,13 @@ export function useToday(): IsoDate {
 export const viewedPeriod = ({ kind, date }: PeriodView, today: IsoDate, rules: PeriodRules): Period | null =>
   kind === 'all' ? null : periodContaining(date ?? today, kind, rules);
 
+const THIS_PERIOD = {
+  week: 'This week',
+  month: 'This month',
+  quarter: 'This quarter',
+  year: 'This year',
+} as const satisfies Record<PeriodKind, string>;
+
 interface Props {
   view: PeriodView;
   today: IsoDate;
@@ -38,8 +47,9 @@ interface Props {
 }
 
 export function PeriodPicker({ view, today, rules, offersAll = false, onChange }: Props) {
+  const { t, styles } = useDisplay();
   const { kind, date } = view;
-  const kinds = PERIOD_KINDS.map((value) => ({ value, label: value }));
+  const kinds = PERIOD_KINDS.map((value) => ({ value, label: t(value) }));
 
   const moveButton = (title: string, by: number) => (
     <Button
@@ -54,15 +64,15 @@ export function PeriodPicker({ view, today, rules, offersAll = false, onChange }
   return (
     <>
       <Options<PeriodView['kind']>
-        options={offersAll ? [...kinds, { value: 'all', label: 'all dates' }] : kinds}
+        options={offersAll ? [...kinds, { value: 'all', label: t('all dates') }] : kinds}
         selected={kind}
         onSelect={(value) => onChange({ kind: value, date })}
       />
       {kind === 'all' ? null : (
         <View style={styles.row}>
-          {moveButton('‹ Earlier', -1)}
-          <Button title={`This ${kind}`} disabled={date === null} onPress={() => onChange({ kind, date: null })} />
-          {moveButton('Later ›', 1)}
+          {moveButton(t('‹ Earlier'), -1)}
+          <Button title={t(THIS_PERIOD[kind])} disabled={date === null} onPress={() => onChange({ kind, date: null })} />
+          {moveButton(t('Later ›'), 1)}
         </View>
       )}
     </>

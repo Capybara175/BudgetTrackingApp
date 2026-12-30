@@ -1,4 +1,4 @@
-import type { GoalStatus, SavingsGoal } from './types.ts';
+import type { SavingsGoal } from './types.ts';
 
 /** Enough for one box a day for a year. */
 export const MAX_BOXES = 366;
@@ -10,8 +10,8 @@ export const boxAmount = (boxStepMinor: number, boxNumber: number) => boxStepMin
 export const boxTarget = (boxStepMinor: number, boxCount: number) => boxStepMinor * ((boxCount * (boxCount + 1)) / 2);
 
 /** What the user reads. Reaching the target changes nothing by itself: the user decides when it is completed. */
-export function goalStatusLabel(goal: Pick<SavingsGoal, 'status' | 'targetMinor'> & { savedMinor: number }): string {
-  const labels: Record<GoalStatus, string> = { active: 'Active', paused: 'Paused', completed: 'Completed' };
-  const isReached = goal.status !== 'completed' && goal.savedMinor >= goal.targetMinor;
-  return isReached ? `${labels[goal.status]} · Reached` : labels[goal.status];
+export function goalStatusLabel(goal: Pick<SavingsGoal, 'status' | 'targetMinor'> & { savedMinor: number }) {
+  if (goal.status === 'completed') return 'Completed';
+  const label = goal.status === 'active' ? 'Active' : 'Paused';
+  return goal.savedMinor >= goal.targetMinor ? (`${label} · Reached` as const) : label;
 }

@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Button, Keyboard, Pressable, Text, View } from 'react-native';
+import { Keyboard, Pressable, View } from 'react-native';
 
 import { KEYPAD_ROWS, pressKey, type KeypadKey } from '../domain/keypad.ts';
-import { styles } from './shared.tsx';
+import { useDisplay } from './display.tsx';
+import { Button, Text } from './elements.tsx';
 
 interface Props {
   value: string;
@@ -14,6 +15,7 @@ interface Props {
 
 /** Has its own keypad because the phone's shows a comma in some regions, which amounts do not accept. */
 export function AmountField({ value, currencyCode, startOpen, onChange }: Props) {
+  const { t, tap, styles } = useDisplay();
   const [isOpen, setIsOpen] = useState(startOpen);
   const press = (key: KeypadKey) => onChange((current) => pressKey(current, key, currencyCode));
 
@@ -22,14 +24,15 @@ export function AmountField({ value, currencyCode, startOpen, onChange }: Props)
       <Pressable
         style={styles.input}
         accessibilityRole="button"
-        accessibilityLabel={`Amount: ${value || 'none'}`}
-        accessibilityHint={isOpen ? 'Hides the keypad' : 'Shows the keypad'}
+        accessibilityLabel={t('Amount: {amount}', { amount: value || t('none') })}
+        accessibilityHint={t(isOpen ? 'Hides the keypad' : 'Shows the keypad')}
         onPress={() => {
+          tap();
           Keyboard.dismiss();
           setIsOpen(!isOpen);
         }}
       >
-        <Text style={value ? null : styles.placeholder}>{value || 'Amount, such as 120.50'}</Text>
+        <Text style={value ? null : styles.placeholder}>{value || t('Amount, such as 120.50')}</Text>
       </Pressable>
       {isOpen ? (
         <View>
@@ -39,7 +42,7 @@ export function AmountField({ value, currencyCode, startOpen, onChange }: Props)
                 <View key={key} style={styles.grow}>
                   <Button
                     title={key === 'back' ? '⌫' : key}
-                    accessibilityLabel={key === 'back' ? 'Delete last digit' : key === '.' ? 'Decimal point' : key}
+                    accessibilityLabel={key === 'back' ? t('Delete last digit') : key === '.' ? t('Decimal point') : key}
                     onPress={() => press(key)}
                   />
                 </View>
@@ -48,10 +51,10 @@ export function AmountField({ value, currencyCode, startOpen, onChange }: Props)
           ))}
           <View style={styles.gridRow}>
             <View style={styles.grow}>
-              <Button title="Clear" accessibilityLabel="Clear amount" onPress={() => press('clear')} />
+              <Button title={t('Clear')} accessibilityLabel={t('Clear amount')} onPress={() => press('clear')} />
             </View>
             <View style={styles.grow}>
-              <Button title="Done" accessibilityLabel="Hide keypad" onPress={() => setIsOpen(false)} />
+              <Button title={t('Done')} accessibilityLabel={t('Hide keypad')} onPress={() => setIsOpen(false)} />
             </View>
           </View>
         </View>

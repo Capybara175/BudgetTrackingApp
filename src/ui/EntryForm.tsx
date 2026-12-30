@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Button, ScrollView, Text } from 'react-native';
+import { ScrollView } from 'react-native';
 
 import type { Database } from '../db/database.ts';
 import { toIsoDate } from '../domain/date.ts';
@@ -8,7 +8,9 @@ import { FREQUENCIES, type Account, type Category, type Frequency, type Transact
 import { createRecurringRepository } from '../repositories/recurring.ts';
 import { createSettingsRepository } from '../repositories/settings.ts';
 import { createTransactionsRepository } from '../repositories/transactions.ts';
-import { frequencyLabel, messageOf, Options, styles } from './shared.tsx';
+import { useDisplay } from './display.tsx';
+import { Button, Text } from './elements.tsx';
+import { Options } from './shared.tsx';
 import { applyChange, emptyFields, readFields, TransactionFields, type FieldValues } from './TransactionFields.tsx';
 
 interface Props {
@@ -44,6 +46,7 @@ export function EntryForm({
   onSaved,
   onCancel,
 }: Props) {
+  const { t, messageOf, frequencyLabel, styles, colors } = useDisplay();
   const [form, setForm] = useState(() => (editing ? fieldsOf(editing) : emptyFields(preferredCurrency)));
   /** Null for a single transaction. */
   const [frequency, setFrequency] = useState<Frequency | null>(null);
@@ -56,11 +59,11 @@ export function EntryForm({
     const date = form.date.trim() || (editing ? '' : toIsoDate(new Date()));
     if (editing) {
       await createTransactionsRepository(db).update(editing.id, { ...fields, transactionDate: date });
-      return 'Saved';
+      return t('Saved');
     }
     if (frequency === null) {
       await createTransactionsRepository(db).create({ ...fields, transactionDate: date });
-      return 'Saved';
+      return t('Saved');
     }
     // The schedule adds the first transaction itself. Creating one here as well would count it twice.
     const { recurring, added } = await createRecurringRepository(db).start({
@@ -69,7 +72,10 @@ export function EntryForm({
       startDate: date,
       endDate: null,
     });
-    return `Saved. Transactions added: ${added}. Next: ${recurring.nextDate}. Change or stop it under Recurring.`;
+    return t('Saved. Transactions added: {count}. Next: {date}. Change or stop it under Recurring.', {
+      count: added,
+      date: recurring.nextDate ?? '–',
+    });
   }
 
   async function save() {
@@ -83,7 +89,7 @@ export function EntryForm({
         if (newCurrency) await createSettingsRepository(db).setPreferredCurrency(newCurrency);
       } catch {
         // Say that it was saved, so that the user does not enter it a second time.
-        message += ' (but the default currency could not be updated)';
+        message += `\n${t('The default currency could not be updated.')}`;
       }
       onSaved(message, newCurrency);
     } catch (error) {
@@ -95,11 +101,12 @@ export function EntryForm({
 
   return (
     <ScrollView
+      style={{ backgroundColor: colors.background }}
       contentContainerStyle={[styles.screen, styles.belowStatusBar]}
       keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets
     >
-      <Text style={styles.heading}>{editing ? 'Edit transaction' : 'New transaction'}</Text>
+      <Text style={styles.heading}>{t(editing ? 'Edit transaction' : 'New transaction')}</Text>
       <TransactionFields
         values={form}
         datePlaceholder={editing ? 'Date (YYYY-MM-DD)' : 'Date, blank for today'}
@@ -112,17 +119,19 @@ export function EntryForm({
       />
       {editing ? null : (
         <>
-          <Text style={styles.strong}>Repeat</Text>
+          <Text style={styles.strong}>{t('Repeat')}</Text>
           <Options
             options={[
-              { value: null, label: 'does not repeat' },
+              { value: null, label: t('does not repeat') },
               ...FREQUENCIES.map((value) => ({ value, label: frequencyLabel(value) })),
             ]}
             selected={frequency}
             onSelect={(value) => setFrequency(value)}
           />
           {frequency ? (
-            <Text>Starts on the date above. With an earlier date, all those due since then are added too.</Text>
+            <Text>
+              {t('Starts on the date above. With an earlier date, all those due since then are added too.')}
+            </Text>
           ) : null}
         </>
       )}
@@ -131,8 +140,8 @@ export function EntryForm({
           {problem}
         </Text>
       ) : null}
-      <Button title={editing ? 'Save changes' : 'Save'} onPress={() => void save()} />
-      <Button title="Cancel" onPress={onCancel} />
+      <Button title={t(editing ? 'Save changes' : 'Save')} onPress={() => void save()} />
+      <Button title={t('Cancel')} onPress={onCancel} />
     </ScrollView>
   );
 }

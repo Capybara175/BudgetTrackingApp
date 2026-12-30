@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import { Button, Keyboard, Text, TextInput, View } from 'react-native';
+import { Keyboard, View } from 'react-native';
 
 import { monthOf, monthWeeks, moveMonth, type IsoMonth } from '../domain/calendar.ts';
 import { isIsoDate, toIsoDate } from '../domain/date.ts';
-import { styles, WeekdayNames } from './shared.tsx';
+import { useDisplay } from './display.tsx';
+import { Button, Text, TextInput } from './elements.tsx';
+import { WeekdayNames } from './shared.tsx';
 
 interface Props {
   value: string;
@@ -14,6 +16,7 @@ interface Props {
 
 /** A date can be typed or picked from a calendar. */
 export function DateField({ value, placeholder, firstDayOfWeek, onChange }: Props) {
+  const { t, styles } = useDisplay();
   /** The month shown, or null while the calendar is closed. */
   const [month, setMonth] = useState<IsoMonth | null>(null);
   const selected = value.trim();
@@ -28,20 +31,20 @@ export function DateField({ value, placeholder, firstDayOfWeek, onChange }: Prop
       <View style={styles.gridRow}>
         <TextInput
           style={[styles.input, styles.grow]}
-          accessibilityLabel="Date"
+          accessibilityLabel={t('Date')}
           placeholder={placeholder}
           keyboardType="numbers-and-punctuation"
           value={value}
           onChangeText={onChange}
         />
-        <Button title={month === null ? 'Calendar' : 'Close'} onPress={toggle} />
+        <Button title={t(month === null ? 'Calendar' : 'Close')} onPress={toggle} />
       </View>
       {month !== null ? (
         <View>
           <View style={styles.gridRow}>
-            <Button title="‹" accessibilityLabel="Previous month" onPress={() => setMonth(moveMonth(month, -1))} />
+            <Button title="‹" accessibilityLabel={t('Previous month')} onPress={() => setMonth(moveMonth(month, -1))} />
             <Text style={[styles.strong, styles.gridText]}>{month}</Text>
-            <Button title="›" accessibilityLabel="Next month" onPress={() => setMonth(moveMonth(month, 1))} />
+            <Button title="›" accessibilityLabel={t('Next month')} onPress={() => setMonth(moveMonth(month, 1))} />
           </View>
           <WeekdayNames firstDayOfWeek={firstDayOfWeek} />
           {monthWeeks(month, firstDayOfWeek).map((week, index) => (
@@ -51,7 +54,7 @@ export function DateField({ value, placeholder, firstDayOfWeek, onChange }: Prop
                   {date ? (
                     <Button
                       title={date === selected ? `[${Number(date.slice(8))}]` : String(Number(date.slice(8)))}
-                      accessibilityLabel={date === selected ? `${date}, chosen` : date}
+                      accessibilityLabel={date === selected ? t('{date}, chosen', { date }) : date}
                       onPress={() => {
                         onChange(date);
                         setMonth(null);

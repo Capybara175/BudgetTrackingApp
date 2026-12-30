@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, ScrollView, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
+import { ScrollView, View, type ScrollViewInstance } from 'react-native';
 
 import { combineBalances } from '../domain/balances.ts';
 import { isSupportedCurrency } from '../domain/currency.ts';
@@ -7,9 +7,17 @@ import { formatAmount, parseBalance } from '../domain/money.ts';
 import { ACCOUNT_TYPES, type AccountType } from '../domain/types.ts';
 import { createAccountsRepository, type AccountWithBalance } from '../repositories/accounts.ts';
 import { createSettingsRepository } from '../repositories/settings.ts';
-import { alertProblem, confirmDelete, labelOf, messageOf, Options, styles, type ScreenProps } from './shared.tsx';
+import { useDisplay } from './display.tsx';
+import { Button, Text, TextInput } from './elements.tsx';
+import { Options, type ScreenProps } from './shared.tsx';
 
-const typeLabel = (type: AccountType) => type.replace('_', ' ');
+const TYPE_LABELS = {
+  cash: 'cash',
+  bank: 'bank',
+  credit_card: 'credit card',
+  e_wallet: 'e-wallet',
+  other: 'other',
+} as const satisfies Record<AccountType, string>;
 
 const emptyForm = (currencyCode: string) => ({
   name: '',
@@ -19,6 +27,7 @@ const emptyForm = (currencyCode: string) => ({
 });
 
 export function AccountsScreen({ db, revision }: ScreenProps) {
+  const { t, money, messageOf, labelOf, alertProblem, confirmDelete, styles } = useDisplay();
   const [repository] = useState(() => createAccountsRepository(db));
   const [accounts, setAccounts] = useState<AccountWithBalance[]>([]);
   const [preferredCurrency, setPreferredCurrency] = useState('');
@@ -44,7 +53,7 @@ export function AccountsScreen({ db, revision }: ScreenProps) {
     return () => {
       active = false;
     };
-  }, [db, repository, revision]);
+  }, [db, repository, revision, messageOf]);
 
   const change = (fields: Partial<typeof form>) => setForm((current) => ({ ...current, ...fields }));
 
@@ -97,23 +106,23 @@ export function AccountsScreen({ db, revision }: ScreenProps) {
       keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets
     >
-      <Text style={styles.heading}>{editing ? 'Edit account' : 'New account'}</Text>
+      <Text style={styles.heading}>{t(editing ? 'Edit account' : 'New account')}</Text>
       <TextInput
         style={styles.input}
-        accessibilityLabel="Account name"
-        placeholder="Name"
+        accessibilityLabel={t('Account name')}
+        placeholder={t('Name')}
         value={form.name}
         onChangeText={(name) => change({ name })}
       />
       <Options
-        options={ACCOUNT_TYPES.map((value) => ({ value, label: typeLabel(value) }))}
+        options={ACCOUNT_TYPES.map((value) => ({ value, label: t(TYPE_LABELS[value]) }))}
         selected={form.accountType}
         onSelect={(accountType) => change({ accountType })}
       />
       <TextInput
         style={styles.input}
-        accessibilityLabel="Currency code"
-        placeholder="Currency code, such as PHP"
+        accessibilityLabel={t('Currency code')}
+        placeholder={t('Currency code, such as PHP')}
         autoCapitalize="characters"
         autoCorrect={false}
         maxLength={3}
@@ -122,8 +131,8 @@ export function AccountsScreen({ db, revision }: ScreenProps) {
       />
       <TextInput
         style={styles.input}
-        accessibilityLabel="Opening balance"
-        placeholder="Opening balance, negative if you owe it"
+        accessibilityLabel={t('Opening balance')}
+        placeholder={t('Opening balance, negative if you owe it')}
         keyboardType="numbers-and-punctuation"
         value={form.openingBalance}
         onChangeText={(openingBalance) => change({ openingBalance })}
@@ -133,42 +142,51 @@ export function AccountsScreen({ db, revision }: ScreenProps) {
           {problem}
         </Text>
       ) : null}
-      <Button title={editing ? 'Save account' : 'Add account'} onPress={() => void save()} />
-      {editing ? <Button title="Cancel" onPress={reset} /> : null}
+      <Button title={t(editing ? 'Save account' : 'Add account')} onPress={() => void save()} />
+      {editing ? <Button title={t('Cancel')} onPress={reset} /> : null}
 
-      {accounts.length > 0 ? <Text style={styles.heading}>Combined balance</Text> : null}
+      {accounts.length > 0 ? <Text style={styles.heading}>{t('Combined balance')}</Text> : null}
       {combineBalances(accounts).map(({ currencyCode, totals }) => (
         <View key={currencyCode}>
           <Text style={styles.strong}>
-            {totals ? `${formatAmount(totals.balanceMinor, currencyCode)} ${currencyCode}` : `${currencyCode}: too large to show`}
+            {totals
+              ? `${money(totals.balanceMinor, currencyCode)} ${currencyCode}`
+              : t('{currency}: too large to show', { currency: currencyCode })}
           </Text>
           {totals && totals.setAsideMinor !== 0 ? (
             <Text>
-              Set aside: {formatAmount(totals.setAsideMinor, currencyCode)} · Available:{' '}
-              {formatAmount(totals.availableMinor, currencyCode)}
+              {t('Set aside: {setAside} · Available: {available}', {
+                setAside: money(totals.setAsideMinor, currencyCode),
+                available: money(totals.availableMinor, currencyCode),
+              })}
             </Text>
           ) : null}
         </View>
       ))}
-      {accounts.some((account) => account.isArchived) ? <Text>Archived accounts are not included.</Text> : null}
+      {accounts.some((account) => account.isArchived) ? <Text>{t('Archived accounts are not included.')}</Text> : null}
 
       {accounts.map((account) => (
         <View key={account.id} style={styles.item}>
           <Text>
-            {labelOf(account)} · {typeLabel(account.accountType)}
+            {labelOf(account)} · {t(TYPE_LABELS[account.accountType])}
           </Text>
           <Text>
-            Balance: {formatAmount(account.balanceMinor, account.currencyCode)} {account.currencyCode}
+            {t('Balance: {amount} {currency}', {
+              amount: money(account.balanceMinor, account.currencyCode),
+              currency: account.currencyCode,
+            })}
           </Text>
           {account.setAsideMinor === 0 ? null : (
             <Text>
-              Set aside: {formatAmount(account.setAsideMinor, account.currencyCode)} · Available:{' '}
-              {formatAmount(account.availableMinor, account.currencyCode)}
+              {t('Set aside: {setAside} · Available: {available}', {
+                setAside: money(account.setAsideMinor, account.currencyCode),
+                available: money(account.availableMinor, account.currencyCode),
+              })}
             </Text>
           )}
           <View style={styles.row}>
             <Button
-              title="Edit"
+              title={t('Edit')}
               onPress={() => {
                 setProblem('');
                 setEditing(account);
@@ -182,12 +200,12 @@ export function AccountsScreen({ db, revision }: ScreenProps) {
               }}
             />
             <Button
-              title={account.isArchived ? 'Restore' : 'Archive'}
+              title={t(account.isArchived ? 'Restore' : 'Archive')}
               onPress={() => void runOnItem(() => repository.setArchived(account.id, !account.isArchived))}
             />
             <Button
-              title="Delete"
-              color="#b00020"
+              title={t('Delete')}
+              isDanger
               onPress={() => confirmDelete('account', () => void remove(account.id))}
             />
           </View>

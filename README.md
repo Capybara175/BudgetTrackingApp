@@ -3,7 +3,8 @@
 Offline personal finance app: Expo SDK 58, React Native, TypeScript, SQLite on the device.
 
 **Status:** Transactions, categories, accounts, filters, search, sorting, a summary, analytics, balances, recurring transactions, savings
-goals, budgets, CSV import and export, full backup and restore, and erasing all data, on deliberately plain screens.
+goals, budgets, CSV import and export, full backup and restore, erasing all data, and display preferences (English or
+Filipino, light or dark, number format, hidden amounts), on deliberately plain screens.
 
 ## Run it
 
@@ -77,6 +78,26 @@ Local imports include the `.ts` extension so that Node can run the same files as
 - Five sections: Activity, Summary, Budget, Analytics and Accounts. Settings is separate.
 - Recurring opens from Activity, Savings from Accounts, and Categories, Preferences and Data from Settings. The lists are
   in `App.tsx`. Only the open page is mounted, so each one reads fresh data when it is opened.
+
+## Preferences
+
+- Display settings apply when tapped and are stored in the `settings` table. They only change how things are shown: no
+  stored amount, CSV file or form field depends on them.
+- Screens show amounts only through `money` from `useDisplay()` (`src/ui/display.tsx`), which applies the number format and
+  hides amounts. `formatAmount` is only for filling in form fields and CSV files. A test checks this.
+- "Hide amounts" replaces every shown amount with dots, also for screen readers. Charts, percentages, signs, amounts written
+  in names or notes, and amounts in a form being filled in stay visible. It is not a lock: anyone holding the phone can
+  turn it off.
+- Hiding zero decimals never rounds: 100.00 becomes 100, but 100.50 stays.
+- Amounts are always typed with a decimal point, whatever the number format.
+- Screens take `Text`, `TextInput` and `Button` from `src/ui/elements.tsx`, which follow the appearance and vibration
+  settings. Colors are in `src/ui/theme.ts`.
+- The English text is the key of its Filipino translation in `src/domain/filipino.ts`, so the type check refuses text
+  without one. Tests look for text and error messages that skip the translation. Category names are the user's data and
+  are not translated. Errors from the system itself, and problems opening the database, are in English.
+- Restoring a backup also restores its display settings. Backups from before these settings existed set them to the defaults,
+  so amounts are then shown. Erasing all data sets the defaults too.
+- In the app's own Android builds, following the phone's appearance may also need `expo-system-ui`. This has not been tested.
 
 ## Summary
 

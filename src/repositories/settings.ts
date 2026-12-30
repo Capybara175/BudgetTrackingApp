@@ -2,25 +2,37 @@ import type { Database } from '../db/database.ts';
 import { isSupportedCurrency } from '../domain/currency.ts';
 import { ValidationError, type FieldIssue } from '../domain/errors.ts';
 import type { PeriodRules } from '../domain/period.ts';
-import type { Settings } from '../domain/types.ts';
+import { APPEARANCES, LANGUAGES, NUMBER_FORMATS, type DisplaySettings, type Settings } from '../domain/types.ts';
+
+type Flag = 'hidesZeroDecimals' | 'hidesAmounts' | 'usesHaptics';
+type Row = Omit<Settings, Flag> & Record<Flag, number>;
 
 export interface SettingsRepository {
   get(): Promise<Settings>;
   setPreferredCurrency(code: string): Promise<void>;
   /** Throws `ValidationError` for a day that does not exist. */
   setPeriodRules(rules: PeriodRules): Promise<void>;
+  /** Changes only the given ones. */
+  setDisplay(changes: Partial<DisplaySettings>): Promise<void>;
 }
 
 export function createSettingsRepository(db: Database): SettingsRepository {
   return {
     async get() {
-      const row = await db.getFirst<Settings>(
+      const row = await db.getFirst<Row>(
         `SELECT preferred_currency_code AS preferredCurrencyCode, month_start_day AS monthStartDay,
-                first_day_of_week AS firstDayOfWeek
+                first_day_of_week AS firstDayOfWeek,
+                number_format AS numberFormat, hides_zero_decimals AS hidesZeroDecimals, appearance, language,
+                hides_amounts AS hidesAmounts, uses_haptics AS usesHaptics
          FROM settings WHERE id = 1`,
       );
       if (!row) throw new Error('Settings row is missing');
-      return row;
+      return {
+        ...row,
+        hidesZeroDecimals: row.hidesZeroDecimals === 1,
+        hidesAmounts: row.hidesAmounts === 1,
+        usesHaptics: row.usesHaptics === 1,
+      };
     },
     async setPreferredCurrency(code) {
       if (!isSupportedCurrency(code)) throw new Error('Unsupported currency code');
@@ -39,6 +51,32 @@ export function createSettingsRepository(db: Database): SettingsRepository {
         monthStartDay,
         firstDayOfWeek,
       ]);
+    },
+    async setDisplay({ numberFormat, hidesZeroDecimals, appearance, language, hidesAmounts, usesHaptics }) {
+      const isKnown =
+        (numberFormat === undefined || NUMBER_FORMATS.includes(numberFormat)) &&
+        (appearance === undefined || APPEARANCES.includes(appearance)) &&
+        (language === undefined || LANGUAGES.includes(language));
+      if (!isKnown) throw new Error('Unknown display setting');
+      const flag = (value: boolean | undefined) => (value === undefined ? null : Number(value));
+      await db.run(
+        `UPDATE settings SET
+           number_format = COALESCE(?, number_format),
+           hides_zero_decimals = COALESCE(?, hides_zero_decimals),
+           appearance = COALESCE(?, appearance),
+           language = COALESCE(?, language),
+           hides_amounts = COALESCE(?, hides_amounts),
+           uses_haptics = COALESCE(?, uses_haptics)
+         WHERE id = 1`,
+        [
+          numberFormat ?? null,
+          flag(hidesZeroDecimals),
+          appearance ?? null,
+          language ?? null,
+          flag(hidesAmounts),
+          flag(usesHaptics),
+        ],
+      );
     },
   };
 }

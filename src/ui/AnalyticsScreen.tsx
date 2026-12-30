@@ -1,18 +1,20 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Button, ScrollView, Text, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 
 import { amountsIn, fillDays, type DayAmounts } from '../domain/analytics.ts';
-import { formatAmount, incomeLeftPercent } from '../domain/money.ts';
+import { incomeLeftPercent } from '../domain/money.ts';
 import { monthsIn, type Period } from '../domain/period.ts';
 import type { TransactionFilter } from '../domain/transaction-filter.ts';
 import type { Account, Settings } from '../domain/types.ts';
 import { createAccountsRepository } from '../repositories/accounts.ts';
 import { createReportsRepository, type CurrencyTotals } from '../repositories/reports.ts';
 import { createSettingsRepository } from '../repositories/settings.ts';
-import { AmountBars, measureLabel, type Measure } from './AmountBars.tsx';
+import { AmountBars, MEASURE_LABELS, type Measure } from './AmountBars.tsx';
 import { AmountCalendar } from './AmountCalendar.tsx';
+import { useDisplay } from './display.tsx';
+import { Button, Text } from './elements.tsx';
 import { PeriodPicker, useToday, viewedPeriod, type PeriodView } from './PeriodPicker.tsx';
-import { messageOf, Options, periodLabel, styles, type ScreenProps } from './shared.tsx';
+import { Options, type ScreenProps } from './shared.tsx';
 import { SourceFilters } from './SourceFilters.tsx';
 
 interface Reference {
@@ -29,6 +31,7 @@ interface Results {
 }
 
 export function AnalyticsScreen({ db, revision }: ScreenProps) {
+  const { t, money, messageOf, periodLabel, styles } = useDisplay();
   const [reports] = useState(() => createReportsRepository(db));
   /** Null until loaded, because the settings decide where a period starts. */
   const [reference, setReference] = useState<Reference | null>(null);
@@ -53,7 +56,7 @@ export function AnalyticsScreen({ db, revision }: ScreenProps) {
     return () => {
       active = false;
     };
-  }, [db, reports, revision]);
+  }, [db, reports, revision, messageOf]);
 
   const settings = reference?.settings ?? null;
   const period = useMemo(() => settings && viewedPeriod(view, today, settings), [view, today, settings]);
@@ -82,10 +85,10 @@ export function AnalyticsScreen({ db, revision }: ScreenProps) {
     return () => {
       active = false;
     };
-  }, [reports, period, view.kind, source, revision]);
+  }, [reports, period, view.kind, source, revision, messageOf]);
 
   function incomeLeft({ incomeMinor, expenseMinor, netMinor, currencyCode }: CurrencyTotals): string {
-    if (leftAs === 'amount') return formatAmount(netMinor, currencyCode);
+    if (leftAs === 'amount') return money(netMinor, currencyCode);
     const percent = incomeLeftPercent(incomeMinor, expenseMinor);
     return percent === null ? '–' : `${percent}%`;
   }
@@ -98,11 +101,11 @@ export function AnalyticsScreen({ db, revision }: ScreenProps) {
         {bars.map(({ month, ...amounts }) => (
           <View key={month.from} style={styles.gridRow}>
             <Text style={styles.grow}>
-              {periodLabel(month)}: {formatAmount(amounts[measure], currencyCode)}
+              {periodLabel(month)}: {money(amounts[measure], currencyCode)}
             </Text>
             <Button
-              title="Open"
-              accessibilityLabel={`Open month ${periodLabel(month)}`}
+              title={t('Open')}
+              accessibilityLabel={t('Open month {period}', { period: periodLabel(month) })}
               onPress={() => setView({ kind: 'month', date: month.from })}
             />
           </View>
@@ -123,14 +126,14 @@ export function AnalyticsScreen({ db, revision }: ScreenProps) {
         />
       ) : null}
       <Options<Measure>
-        options={(['expenseMinor', 'incomeMinor'] as const).map((value) => ({ value, label: measureLabel(value) }))}
+        options={(['expenseMinor', 'incomeMinor'] as const).map((value) => ({ value, label: t(MEASURE_LABELS[value]) }))}
         selected={measure}
         onSelect={(value) => setMeasure(value)}
       />
       <Options<'amount' | 'percentage'>
         options={[
-          { value: 'amount', label: 'income left as amount' },
-          { value: 'percentage', label: 'as percentage' },
+          { value: 'amount', label: t('income left as amount') },
+          { value: 'percentage', label: t('as percentage') },
         ]}
         selected={leftAs}
         onSelect={(value) => setLeftAs(value)}
@@ -143,15 +146,15 @@ export function AnalyticsScreen({ db, revision }: ScreenProps) {
       {results && settings ? (
         <>
           <Text style={styles.heading}>{periodLabel(results.period)}</Text>
-          {results.currencies.length === 0 ? <Text>No transactions: every day is zero.</Text> : null}
+          {results.currencies.length === 0 ? <Text>{t('No transactions: every day is zero.')}</Text> : null}
           {results.currencies.map(({ days, ...totals }) => {
             const { currencyCode } = totals;
             return (
               <View key={currencyCode} style={styles.item}>
                 <Text style={styles.strong}>{currencyCode}</Text>
-                <Text>Income: {formatAmount(totals.incomeMinor, currencyCode)}</Text>
-                <Text>Expenses: {formatAmount(totals.expenseMinor, currencyCode)}</Text>
-                <Text>Income left: {incomeLeft(totals)}</Text>
+                <Text>{t('Income: {amount}', { amount: money(totals.incomeMinor, currencyCode) })}</Text>
+                <Text>{t('Expenses: {amount}', { amount: money(totals.expenseMinor, currencyCode) })}</Text>
+                <Text>{t('Income left: {amount}', { amount: incomeLeft(totals) })}</Text>
                 {results.kind === 'year' ? (
                   months(results.period, days, currencyCode, settings)
                 ) : (

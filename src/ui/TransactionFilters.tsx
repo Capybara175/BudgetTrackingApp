@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import { Button, Text, TextInput, View } from 'react-native';
+import { View } from 'react-native';
 
 import { toIsoDate } from '../domain/date.ts';
 import { periodContaining, type PeriodKind, type PeriodRules } from '../domain/period.ts';
 import type { TransactionFilter } from '../domain/transaction-filter.ts';
 import type { Account, Category } from '../domain/types.ts';
-import { labelOf, Options, styles } from './shared.tsx';
+import { useDisplay } from './display.tsx';
+import { Button, Text, TextInput } from './elements.tsx';
+import { Options } from './shared.tsx';
 import { SourceFilters } from './SourceFilters.tsx';
 
 interface Props {
@@ -21,6 +23,7 @@ interface Props {
 }
 
 export function TransactionFilters({ filter, categories, accounts, currencies, periodRules, onChange }: Props) {
+  const { t, labelOf, styles } = useDisplay();
   const [showsMore, setShowsMore] = useState(false);
   const change = (fields: Partial<TransactionFilter>) => onChange({ ...filter, ...fields });
   const typed = (text: string) => text.trim() || undefined;
@@ -41,9 +44,9 @@ export function TransactionFilters({ filter, categories, accounts, currencies, p
     <>
       <Options
         options={[
-          { value: undefined, label: 'any type' },
-          { value: 'expense', label: 'expense' },
-          { value: 'income', label: 'income' },
+          { value: undefined, label: t('any type') },
+          { value: 'expense', label: t('expense') },
+          { value: 'income', label: t('income') },
         ]}
         selected={filter.type}
         // A category belongs to one type, so keeping it could leave a filter that matches nothing.
@@ -51,7 +54,7 @@ export function TransactionFilters({ filter, categories, accounts, currencies, p
       />
       <Options
         options={[
-          { value: undefined, label: 'any category' },
+          { value: undefined, label: t('any category') },
           ...categories
             .filter((category) => filter.type === undefined || category.type === filter.type)
             .map((category) => ({ value: category.id, label: labelOf(category) })),
@@ -65,33 +68,37 @@ export function TransactionFilters({ filter, categories, accounts, currencies, p
 
   return (
     <>
-      <Text style={styles.heading}>Filters</Text>
+      <Text style={styles.heading}>{t('Filters')}</Text>
       <View style={styles.row}>
-        {periodButton('This week', 'week')}
-        {periodButton('This month', 'month')}
-        {periodButton('Last month', 'month', -1)}
-        <Button title="All dates" onPress={() => change({ from: undefined, to: undefined })} />
+        {periodButton(t('This week'), 'week')}
+        {periodButton(t('This month'), 'month')}
+        {periodButton(t('Last month'), 'month', -1)}
+        <Button title={t('All dates')} onPress={() => change({ from: undefined, to: undefined })} />
       </View>
       <View style={styles.row}>
         <TextInput
           style={[styles.input, styles.grow]}
-          accessibilityLabel="Start date"
-          placeholder="From (YYYY-MM-DD)"
+          accessibilityLabel={t('Start date')}
+          placeholder={t('From (YYYY-MM-DD)')}
           keyboardType="numbers-and-punctuation"
           value={filter.from ?? ''}
           onChangeText={(text) => change({ from: typed(text) })}
         />
         <TextInput
           style={[styles.input, styles.grow]}
-          accessibilityLabel="End date"
-          placeholder="To (YYYY-MM-DD)"
+          accessibilityLabel={t('End date')}
+          placeholder={t('To (YYYY-MM-DD)')}
           keyboardType="numbers-and-punctuation"
           value={filter.to ?? ''}
           onChangeText={(text) => change({ to: typed(text) })}
         />
       </View>
       <Button
-        title={`${showsMore ? 'Fewer' : 'More'} filters${active > 0 ? ` (${active} on)` : ''}`}
+        title={
+          active > 0
+            ? t(showsMore ? 'Fewer filters ({count} on)' : 'More filters ({count} on)', { count: active })
+            : t(showsMore ? 'Fewer filters' : 'More filters')
+        }
         onPress={() => setShowsMore(!showsMore)}
       />
       {showsMore ? moreFilters : null}

@@ -110,7 +110,34 @@ export interface Budget {
   updatedAt: IsoTimestamp;
 }
 
-export interface Settings {
+/** Named after the thousands separator: 1234.50, 1,234.50, 1.234,50 and 1 234.50. */
+export const NUMBER_FORMATS = ['plain', 'comma', 'point', 'space'] as const;
+export const APPEARANCES = ['system', 'light', 'dark'] as const;
+export const LANGUAGES = ['en', 'fil'] as const;
+export type Language = (typeof LANGUAGES)[number];
+
+/** Only how things are shown. None of these changes what is stored. */
+export interface DisplaySettings {
+  numberFormat: (typeof NUMBER_FORMATS)[number];
+  /** Shows 100.00 as 100, but 100.50 stays as it is. */
+  hidesZeroDecimals: boolean;
+  appearance: (typeof APPEARANCES)[number];
+  language: Language;
+  hidesAmounts: boolean;
+  usesHaptics: boolean;
+}
+
+/** The same as in the database, for before the settings are read. */
+export const DEFAULT_DISPLAY: DisplaySettings = {
+  numberFormat: 'plain',
+  hidesZeroDecimals: false,
+  appearance: 'system',
+  language: 'en',
+  hidesAmounts: false,
+  usesHaptics: true,
+};
+
+export interface Settings extends DisplaySettings {
   /** Null until the user chooses one. */
   preferredCurrencyCode: string | null;
   /** 1 to 31. A shorter month starts on its last day. */

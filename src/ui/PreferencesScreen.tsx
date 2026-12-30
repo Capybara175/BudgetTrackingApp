@@ -1,70 +1,30 @@
-import { useEffect, useRef, useState } from 'react';
-import { Button, ScrollView, Text, TextInput } from 'react-native';
+import { ScrollView } from 'react-native';
 
-import { toIsoDate } from '../domain/date.ts';
-import { periodContaining, type PeriodRules } from '../domain/period.ts';
-import { createSettingsRepository } from '../repositories/settings.ts';
-import { messageOf, Options, styles, type ScreenProps } from './shared.tsx';
+import { displayAmount } from '../domain/display.ts';
+import { APPEARANCES, NUMBER_FORMATS, type DisplaySettings, type Language } from '../domain/types.ts';
+import { useDisplay } from './display.tsx';
+import { Text } from './elements.tsx';
+import { PeriodSection } from './PeriodSection.tsx';
+import { Options, type ScreenProps } from './shared.tsx';
 
-/** Values as in JavaScript's `getDay`, but listed from Monday. */
-const DAYS = [
-  { value: '1', label: 'Monday' },
-  { value: '2', label: 'Tuesday' },
-  { value: '3', label: 'Wednesday' },
-  { value: '4', label: 'Thursday' },
-  { value: '5', label: 'Friday' },
-  { value: '6', label: 'Saturday' },
-  { value: '0', label: 'Sunday' },
-];
+const APPEARANCE_LABELS = { system: 'same as phone', light: 'light', dark: 'dark' } as const;
 
+/** Display settings apply as soon as they are tapped. */
 export function PreferencesScreen({ db }: ScreenProps) {
-  const [repository] = useState(() => createSettingsRepository(db));
-  /** Null until loaded, so that saving cannot replace settings that were never shown. */
-  const [saved, setSaved] = useState<PeriodRules | null>(null);
-  const [monthStart, setMonthStart] = useState('');
-  const [firstDay, setFirstDay] = useState('');
-  const [message, setMessage] = useState('');
-  const saving = useRef(false);
+  const { t, settings, styles, update } = useDisplay();
+  const example = (numberFormat: DisplaySettings['numberFormat']) =>
+    displayAmount(123_450, 'PHP', { ...settings, numberFormat, hidesAmounts: false });
 
-  useEffect(() => {
-    let active = true;
-    repository.get().then(
-      (settings) => {
-        if (!active) return;
-        setSaved(settings);
-        setMonthStart(String(settings.monthStartDay));
-        setFirstDay(String(settings.firstDayOfWeek));
-      },
-      (error: unknown) => {
-        if (active) setMessage(messageOf(error));
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [repository]);
-
-  async function save() {
-    if (saving.current) return;
-    saving.current = true;
-    try {
-      const typed = monthStart.trim();
-      // Anything but digits becomes 0, which the repository refuses with an explanation.
-      const rules = { monthStartDay: /^\d+$/.test(typed) ? Number(typed) : 0, firstDayOfWeek: Number(firstDay) };
-      await repository.setPeriodRules(rules);
-      setSaved(rules);
-      setMessage('Saved');
-    } catch (error) {
-      setMessage(messageOf(error));
-    } finally {
-      saving.current = false;
-    }
-  }
-
-  const describe = (kind: 'week' | 'month', rules: PeriodRules) => {
-    const { from, to } = periodContaining(toIsoDate(new Date()), kind, rules);
-    return `${from} to ${to}`;
-  };
+  const yesOrNo = (setting: 'hidesZeroDecimals' | 'hidesAmounts' | 'usesHaptics') => (
+    <Options<'yes' | 'no'>
+      options={[
+        { value: 'yes', label: t('yes') },
+        { value: 'no', label: t('no') },
+      ]}
+      selected={settings[setting] ? 'yes' : 'no'}
+      onSelect={(value) => void update({ [setting]: value === 'yes' })}
+    />
+  );
 
   return (
     <ScrollView
@@ -72,26 +32,42 @@ export function PreferencesScreen({ db }: ScreenProps) {
       keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets
     >
-      <Text style={styles.heading}>Periods</Text>
-      <Text>The month starts on day (1 to 31). A shorter month starts on its last day.</Text>
-      <TextInput
-        style={styles.input}
-        accessibilityLabel="Month start day"
-        keyboardType="number-pad"
-        maxLength={2}
-        value={monthStart}
-        onChangeText={setMonthStart}
+      <Text style={styles.heading}>{t('Language')}</Text>
+      <Options<Language>
+        options={[
+          { value: 'en', label: t('English') },
+          { value: 'fil', label: t('Filipino') },
+        ]}
+        selected={settings.language}
+        onSelect={(language) => void update({ language })}
       />
-      <Text>The week starts on:</Text>
-      <Options options={DAYS} selected={firstDay} onSelect={(value) => setFirstDay(value)} />
-      {message ? <Text accessibilityRole="alert">{message}</Text> : null}
-      <Button title="Save preferences" disabled={saved === null} onPress={() => void save()} />
-      {saved ? (
-        <>
-          <Text>This month: {describe('month', saved)}</Text>
-          <Text>This week: {describe('week', saved)}</Text>
-        </>
-      ) : null}
+      <Text>{t('Names of categories stay as they are. You can rename them under Categories.')}</Text>
+
+      <Text style={styles.heading}>{t('Amounts')}</Text>
+      <Options<DisplaySettings['numberFormat']>
+        options={NUMBER_FORMATS.map((value) => ({ value, label: example(value) }))}
+        selected={settings.numberFormat}
+        onSelect={(numberFormat) => void update({ numberFormat })}
+      />
+      <Text>
+        {t('This changes only how amounts are shown. When you type an amount, always use a point for the decimals.')}
+      </Text>
+      <Text>{t('Hide decimals that are zero:')}</Text>
+      {yesOrNo('hidesZeroDecimals')}
+      <Text>{t('Hide amounts on all screens:')}</Text>
+      {yesOrNo('hidesAmounts')}
+      <Text>{t('Charts and percentages stay visible, and so do amounts in a form you fill in.')}</Text>
+
+      <Text style={styles.heading}>{t('Appearance')}</Text>
+      <Options<DisplaySettings['appearance']>
+        options={APPEARANCES.map((value) => ({ value, label: t(APPEARANCE_LABELS[value]) }))}
+        selected={settings.appearance}
+        onSelect={(appearance) => void update({ appearance })}
+      />
+      <Text>{t('Vibrate when a button is tapped:')}</Text>
+      {yesOrNo('usesHaptics')}
+
+      <PeriodSection db={db} />
     </ScrollView>
   );
 }

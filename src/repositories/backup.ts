@@ -72,7 +72,18 @@ export const BACKUP_COLUMNS = {
   ],
   budgets: ['id', 'currency_code', 'start_date', 'end_date', 'limit_minor', 'created_at', 'updated_at'],
   budget_categories: ['budget_id', 'category_id', 'category_type', 'limit_minor'],
-  settings: ['id', 'preferred_currency_code', 'month_start_day', 'first_day_of_week'],
+  settings: [
+    'id',
+    'preferred_currency_code',
+    'month_start_day',
+    'first_day_of_week',
+    'number_format',
+    'hides_zero_decimals',
+    'appearance',
+    'language',
+    'hides_amounts',
+    'uses_haptics',
+  ],
 } as const;
 
 type Table = keyof typeof BACKUP_COLUMNS;
@@ -80,8 +91,7 @@ const TABLES = Object.keys(BACKUP_COLUMNS) as Table[];
 type Row = Record<string, SqlValue>;
 
 const FORMAT = 'budget-tracker-backup';
-/** Version 5 only added the frequency "workday", which older versions of the app do not know. */
-const VERSION = 5;
+const VERSION = 6;
 
 interface Backup {
   createdAt: string;
@@ -227,16 +237,26 @@ function readBackup(text: string): Backup {
   return backup;
 }
 
+const NEW_IN_VERSION_3 = { month_start_day: 1, first_day_of_week: 1 };
+const NEW_IN_VERSION_6 = {
+  number_format: 'plain',
+  hides_zero_decimals: 0,
+  appearance: 'system',
+  language: 'en',
+  hides_amounts: 0,
+  uses_haptics: 1,
+};
+
 /** Fills in what did not exist yet when an older version of the app made the file. */
 function upgrade(tables: Record<string, unknown>, version: number): Record<string, unknown> {
   const upgraded = { ...tables };
   if (version < 2) Object.assign(upgraded, { savings_goals: [], savings_entries: [] });
-  if (version < 3 && Array.isArray(tables.settings)) {
-    upgraded.settings = tables.settings.map((row: unknown) =>
-      isObject(row) ? { ...row, month_start_day: 1, first_day_of_week: 1 } : row,
-    );
-  }
   if (version < 4) Object.assign(upgraded, { budgets: [], budget_categories: [] });
+  // Version 5 only added the frequency "workday", which older versions of the app do not know.
+  if (version < 6 && Array.isArray(tables.settings)) {
+    const added = { ...(version < 3 ? NEW_IN_VERSION_3 : {}), ...NEW_IN_VERSION_6 };
+    upgraded.settings = tables.settings.map((row: unknown) => (isObject(row) ? { ...row, ...added } : row));
+  }
   return upgraded;
 }
 

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Button, ScrollView, Text, View, type ScrollViewInstance } from 'react-native';
+import { ScrollView, View, type ScrollViewInstance } from 'react-native';
 
 import type { CategoryLimit } from '../domain/budgets.ts';
 import { toIsoDate } from '../domain/date.ts';
-import { formatAmount, percentOf } from '../domain/money.ts';
+import { percentOf } from '../domain/money.ts';
 import type { Category, Settings, Transaction } from '../domain/types.ts';
 import { createBudgetsRepository, type BudgetInput, type BudgetWithProgress } from '../repositories/budgets.ts';
 import { createCategoriesRepository } from '../repositories/categories.ts';
@@ -11,7 +11,9 @@ import { createSettingsRepository } from '../repositories/settings.ts';
 import { createTransactionsRepository } from '../repositories/transactions.ts';
 import { BudgetAllocation } from './BudgetAllocation.tsx';
 import { BudgetForm } from './BudgetForm.tsx';
-import { alertProblem, confirmDelete, labelOf, messageOf, styles, type ScreenProps } from './shared.tsx';
+import { useDisplay } from './display.tsx';
+import { Button, Text } from './elements.tsx';
+import { type ScreenProps } from './shared.tsx';
 
 /** `budgetId` is the open budget, or null for a new one or the list. */
 interface Place {
@@ -30,13 +32,13 @@ interface Data {
 
 const LIST: Place = { view: 'list', budgetId: null };
 
-function periodLabel({ startDate, endDate }: BudgetWithProgress): string {
+function timeOf({ startDate, endDate }: BudgetWithProgress) {
   const today = toIsoDate(new Date());
-  const time = today < startDate ? 'upcoming' : today > endDate ? 'past' : 'current';
-  return `${startDate} to ${endDate} · ${time}`;
+  return today < startDate ? 'upcoming' : today > endDate ? 'past' : 'current';
 }
 
 export function BudgetsScreen({ db, revision }: ScreenProps) {
+  const { t, money, messageOf, labelOf, periodLabel, alertProblem, confirmDelete, styles } = useDisplay();
   const [repository] = useState(() => createBudgetsRepository(db));
   const [data, setData] = useState<Data | null>(null);
   const [place, setPlace] = useState(LIST);
@@ -79,7 +81,7 @@ export function BudgetsScreen({ db, revision }: ScreenProps) {
     return () => {
       active = false;
     };
-  }, [read, place.budgetId, revision]);
+  }, [read, place.budgetId, revision, messageOf]);
 
   useEffect(() => {
     scroll.current?.scrollTo({ y: 0, animated: false });
@@ -99,7 +101,7 @@ export function BudgetsScreen({ db, revision }: ScreenProps) {
       setData(await read(id));
     } catch (error) {
       // The change itself was saved, so this is not the form's problem.
-      setProblem(`Saved, but the screen could not be updated: ${messageOf(error)}`);
+      setProblem(t('Saved, but the screen could not be updated: {problem}', { problem: messageOf(error) }));
     }
     open({ view: 'details', budgetId: id });
   }
@@ -122,14 +124,20 @@ export function BudgetsScreen({ db, revision }: ScreenProps) {
   }
 
   function progress(spentMinor: number, limitMinor: number, remainingMinor: number, currencyCode: string) {
-    const money = (minor: number) => formatAmount(minor, currencyCode);
     return (
       <>
         <Text>
-          Spent {money(spentMinor)} of {money(limitMinor)} {currencyCode} · {percentOf(spentMinor, limitMinor)}%
+          {t('Spent {spent} of {limit} {currency} · {percent}%', {
+            spent: money(spentMinor, currencyCode),
+            limit: money(limitMinor, currencyCode),
+            currency: currencyCode,
+            percent: percentOf(spentMinor, limitMinor),
+          })}
         </Text>
         <Text style={remainingMinor < 0 ? styles.problem : undefined}>
-          {remainingMinor < 0 ? 'Over by' : 'Remaining'}: {money(Math.abs(remainingMinor))}
+          {t(remainingMinor < 0 ? 'Over by: {amount}' : 'Remaining: {amount}', {
+            amount: money(Math.abs(remainingMinor), currencyCode),
+          })}
         </Text>
       </>
     );
@@ -137,7 +145,9 @@ export function BudgetsScreen({ db, revision }: ScreenProps) {
 
   const describe = (item: BudgetWithProgress) => (
     <>
-      <Text style={styles.strong}>{periodLabel(item)}</Text>
+      <Text style={styles.strong}>
+        {periodLabel({ from: item.startDate, to: item.endDate })} · {t(timeOf(item))}
+      </Text>
       {progress(item.spentMinor, item.limitMinor, item.remainingMinor, item.currencyCode)}
     </>
   );
@@ -150,21 +160,21 @@ export function BudgetsScreen({ db, revision }: ScreenProps) {
     };
     return (
       <>
-        <Button title="Back to all budgets" onPress={() => open(LIST)} />
+        <Button title={t('Back to all budgets')} onPress={() => open(LIST)} />
         {describe(item)}
         <View style={styles.row}>
-          <Button title="Edit" onPress={() => open({ view: 'form', budgetId: id })} />
-          <Button title="Allocate categories" onPress={() => open({ view: 'allocate', budgetId: id })} />
+          <Button title={t('Edit')} onPress={() => open({ view: 'form', budgetId: id })} />
+          <Button title={t('Allocate categories')} onPress={() => open({ view: 'allocate', budgetId: id })} />
           <Button
-            title="Delete"
-            color="#b00020"
+            title={t('Delete')}
+            isDanger
             onPress={() => confirmDelete('budget', () => void remove(id), 'Its transactions stay.')}
           />
         </View>
 
         {item.categories.length > 0 ? (
           <>
-            <Text style={styles.heading}>Categories</Text>
+            <Text style={styles.heading}>{t('Categories')}</Text>
             {item.categories.map((category) => (
               <View key={category.categoryId} style={styles.item}>
                 <Text style={styles.strong}>{labelOf(category)}</Text>
@@ -173,21 +183,26 @@ export function BudgetsScreen({ db, revision }: ScreenProps) {
             ))}
             <View style={styles.item}>
               <Text>
-                Spent in other categories: {formatAmount(item.otherSpentMinor, currencyCode)} {currencyCode}
+                {t('Spent in other categories: {amount} {currency}', {
+                  amount: money(item.otherSpentMinor, currencyCode),
+                  currency: currencyCode,
+                })}
               </Text>
-              <Text>Not allocated: {formatAmount(item.limitMinor - item.allocatedMinor, currencyCode)}</Text>
+              <Text>
+                {t('Not allocated: {amount}', { amount: money(item.limitMinor - item.allocatedMinor, currencyCode) })}
+              </Text>
             </View>
           </>
         ) : null}
 
-        <Text style={styles.heading}>Expenses ({loaded.transactions.length})</Text>
+        <Text style={styles.heading}>{t('Expenses ({count})', { count: loaded.transactions.length })}</Text>
         {loaded.transactions.map((transaction) => (
           <View key={transaction.id} style={styles.item}>
             <Text>
               {transaction.transactionDate} · {categoryName(transaction.categoryId)}
             </Text>
             <Text>
-              {formatAmount(transaction.amountMinor, currencyCode)} {currencyCode}
+              {money(transaction.amountMinor, currencyCode)} {currencyCode}
             </Text>
             {transaction.note ? <Text>{transaction.note}</Text> : null}
           </View>
@@ -227,17 +242,17 @@ export function BudgetsScreen({ db, revision }: ScreenProps) {
     if (place.view === 'details' && budget) return details(budget, loaded);
     return (
       <>
-        <Text style={styles.heading}>Budgets</Text>
-        <Text>A budget counts every expense in its period and currency, from all accounts.</Text>
-        <Button title="New budget" onPress={() => open({ view: 'form', budgetId: null })} />
-        {loaded.budgets.length === 0 ? <Text>No budgets yet</Text> : null}
+        <Text style={styles.heading}>{t('Budgets')}</Text>
+        <Text>{t('A budget counts every expense in its period and currency, from all accounts.')}</Text>
+        <Button title={t('New budget')} onPress={() => open({ view: 'form', budgetId: null })} />
+        {loaded.budgets.length === 0 ? <Text>{t('No budgets yet')}</Text> : null}
         {loaded.budgets.map((item) => (
           <View key={item.id} style={styles.item}>
             {describe(item)}
             <View style={styles.row}>
               <Button
-                title="Open"
-                accessibilityLabel={`Open budget ${item.startDate} to ${item.endDate}`}
+                title={t('Open')}
+                accessibilityLabel={t('Open budget {from} to {to}', { from: item.startDate, to: item.endDate })}
                 onPress={() => open({ view: 'details', budgetId: item.id })}
               />
             </View>

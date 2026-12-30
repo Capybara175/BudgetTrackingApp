@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react';
-import { Button, Text, TextInput, View } from 'react-native';
+import { View } from 'react-native';
 
 import type { CategoryLimit } from '../domain/budgets.ts';
 import { formatAmount, parseAmount } from '../domain/money.ts';
 import type { Category } from '../domain/types.ts';
 import type { BudgetWithProgress } from '../repositories/budgets.ts';
-import { labelOf, messageOf, styles } from './shared.tsx';
+import { useDisplay } from './display.tsx';
+import { Button, Text, TextInput } from './elements.tsx';
 
 interface Props {
   budget: BudgetWithProgress;
@@ -26,6 +27,7 @@ function readLimits(texts: Record<string, string>, currencyCode: string): Catego
 }
 
 export function BudgetAllocation({ budget, categories, onSave, onCancel }: Props) {
+  const { t, money, messageOf, labelOf, styles } = useDisplay();
   const { currencyCode, limitMinor } = budget;
   const [texts, setTexts] = useState<Record<string, string>>(() =>
     Object.fromEntries(
@@ -67,17 +69,20 @@ export function BudgetAllocation({ budget, categories, onSave, onCancel }: Props
 
   return (
     <>
-      <Text style={styles.heading}>Allocate categories</Text>
+      <Text style={styles.heading}>{t('Allocate categories')}</Text>
       <Text>
-        Overall limit: {formatAmount(limitMinor, currencyCode)} {currencyCode}. Leave a category blank for no limit.
+        {t('Overall limit: {amount} {currency}. Leave a category blank for no limit.', {
+          amount: money(limitMinor, currencyCode),
+          currency: currencyCode,
+        })}
       </Text>
       {options.map((category) => (
         <View key={category.id}>
           <Text>{labelOf(category)}</Text>
           <TextInput
             style={styles.input}
-            accessibilityLabel={`Limit for ${category.name}`}
-            placeholder="No limit"
+            accessibilityLabel={t('Limit for {name}', { name: category.name })}
+            placeholder={t('No limit')}
             keyboardType="numbers-and-punctuation"
             value={texts[category.id] ?? ''}
             onChangeText={(text) => setTexts((current) => ({ ...current, [category.id]: text }))}
@@ -86,8 +91,9 @@ export function BudgetAllocation({ budget, categories, onSave, onCancel }: Props
       ))}
       {unallocated !== undefined && Number.isSafeInteger(unallocated) ? (
         <Text style={unallocated < 0 ? styles.problem : undefined}>
-          {unallocated < 0 ? 'Over the overall limit by' : 'Left to allocate'}:{' '}
-          {formatAmount(Math.abs(unallocated), currencyCode)}
+          {t(unallocated < 0 ? 'Over the overall limit by: {amount}' : 'Left to allocate: {amount}', {
+            amount: money(Math.abs(unallocated), currencyCode),
+          })}
         </Text>
       ) : null}
       {problem ? (
@@ -95,8 +101,8 @@ export function BudgetAllocation({ budget, categories, onSave, onCancel }: Props
           {problem}
         </Text>
       ) : null}
-      <Button title="Save limits" onPress={() => void save()} />
-      <Button title="Cancel" onPress={onCancel} />
+      <Button title={t('Save limits')} onPress={() => void save()} />
+      <Button title={t('Cancel')} onPress={onCancel} />
     </>
   );
 }

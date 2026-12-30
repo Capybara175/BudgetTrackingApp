@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, ScrollView, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
+import { ScrollView, View, type ScrollViewInstance } from 'react-native';
 
 import { toIsoDate } from '../domain/date.ts';
 import { formatAmount } from '../domain/money.ts';
@@ -9,10 +9,13 @@ import { createAccountsRepository } from '../repositories/accounts.ts';
 import { createCategoriesRepository } from '../repositories/categories.ts';
 import { createRecurringRepository, type RecurringWithNext } from '../repositories/recurring.ts';
 import { createSettingsRepository } from '../repositories/settings.ts';
-import { alertProblem, confirmDelete, frequencyLabel, messageOf, Options, styles, type ScreenProps } from './shared.tsx';
+import { useDisplay } from './display.tsx';
+import { Button, Text, TextInput } from './elements.tsx';
+import { Options, type ScreenProps } from './shared.tsx';
 import { applyChange, emptyFields, readFields, TransactionFields } from './TransactionFields.tsx';
 
 export function RecurringScreen({ db, revision }: ScreenProps) {
+  const { t, money, messageOf, frequencyLabel, alertProblem, confirmDelete, styles } = useDisplay();
   const [repository] = useState(() => createRecurringRepository(db));
   const [items, setItems] = useState<RecurringWithNext[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -52,7 +55,7 @@ export function RecurringScreen({ db, revision }: ScreenProps) {
     return () => {
       active = false;
     };
-  }, [db, repository, revision]);
+  }, [db, repository, revision, messageOf]);
 
   function startEditing(item: RecurringWithNext) {
     setMessage('');
@@ -82,11 +85,11 @@ export function RecurringScreen({ db, revision }: ScreenProps) {
     const nextDate = editedNextDate(fields.date, item, frequency);
     await repository.update(item.id, { ...readFields(fields), frequency, nextDate, endDate: endDate.trim() || null });
     reset(preferredCurrency);
-    setMessage('Saved');
+    setMessage(t('Saved'));
     try {
       setItems(await repository.list());
     } catch {
-      setMessage('Saved, but the list could not be updated. Reopen this screen.');
+      setMessage(t('Saved, but the list could not be updated. Reopen this screen.'));
     }
   }
 
@@ -106,14 +109,14 @@ export function RecurringScreen({ db, revision }: ScreenProps) {
         endDate: endDate.trim() || null,
       });
       reset(input.currencyCode);
-      setMessage('Saved');
+      setMessage(t('Saved'));
       try {
         const added = await repository.addDue();
-        if (added > 0) setMessage(`Saved. Transactions added: ${added}`);
+        if (added > 0) setMessage(t('Saved. Transactions added: {count}', { count: added }));
         setItems(await repository.list());
       } catch {
         // Say that it was saved, so that the user does not enter it a second time.
-        setMessage('Saved, but due transactions could not be added yet. Reopen the app to try again.');
+        setMessage(t('Saved, but due transactions could not be added yet. Reopen the app to try again.'));
       }
     } catch (error) {
       setMessage(messageOf(error));
@@ -144,12 +147,16 @@ export function RecurringScreen({ db, revision }: ScreenProps) {
       keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets
     >
-      <Text style={styles.heading}>{editing ? 'Edit recurring transaction' : 'New recurring transaction'}</Text>
-      {editing ? <Text>Changes apply to what is added from now on. Transactions it already added stay as they are.</Text> : null}
+      <Text style={styles.heading}>{t(editing ? 'Edit recurring transaction' : 'New recurring transaction')}</Text>
+      {editing ? (
+        <Text>
+          {t('Changes apply to what is added from now on. Transactions it already added stay as they are.')}
+        </Text>
+      ) : null}
       <TransactionFields
         values={fields}
         datePlaceholder={
-          editing ? 'Next date (YYYY-MM-DD), blank to keep the pattern' : 'First date (YYYY-MM-DD), blank for today'
+          t(editing ? 'Next date (YYYY-MM-DD), blank to keep the pattern' : 'First date (YYYY-MM-DD), blank for today')
         }
         categories={categories}
         accounts={accounts}
@@ -164,17 +171,17 @@ export function RecurringScreen({ db, revision }: ScreenProps) {
       />
       <TextInput
         style={styles.input}
-        accessibilityLabel="Last date"
-        placeholder="Last date (YYYY-MM-DD), blank to keep going"
+        accessibilityLabel={t('Last date')}
+        placeholder={t('Last date (YYYY-MM-DD), blank to keep going')}
         keyboardType="numbers-and-punctuation"
         value={endDate}
         onChangeText={setEndDate}
       />
       {message ? <Text accessibilityRole="alert">{message}</Text> : null}
-      <Button title={editing ? 'Save changes' : 'Add recurring transaction'} onPress={() => void save()} />
+      <Button title={t(editing ? 'Save changes' : 'Add recurring transaction')} onPress={() => void save()} />
       {editing ? (
         <Button
-          title="Cancel"
+          title={t('Cancel')}
           onPress={() => {
             setMessage('');
             reset(preferredCurrency);
@@ -189,18 +196,21 @@ export function RecurringScreen({ db, revision }: ScreenProps) {
           </Text>
           <Text>
             {item.type === 'income' ? '+' : '-'}
-            {formatAmount(item.amountMinor, item.currencyCode)} {item.currencyCode}
+            {money(item.amountMinor, item.currencyCode)} {item.currencyCode}
           </Text>
           {item.note ? <Text>{item.note}</Text> : null}
           <Text>
-            {item.nextDate ? `Next: ${item.nextDate}` : 'Finished'}
-            {item.nextDate && item.endDate ? ` · until ${item.endDate}` : ''}
+            {!item.nextDate
+              ? t('Finished')
+              : item.endDate
+                ? t('Next: {date} · until {end}', { date: item.nextDate, end: item.endDate })
+                : t('Next: {date}', { date: item.nextDate })}
           </Text>
           <View style={styles.row}>
-            <Button title="Edit" onPress={() => startEditing(item)} />
+            <Button title={t('Edit')} onPress={() => startEditing(item)} />
             <Button
-              title="Delete"
-              color="#b00020"
+              title={t('Delete')}
+              isDanger
               onPress={() =>
                 confirmDelete(
                   'recurring transaction',

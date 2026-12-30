@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Button, ScrollView, Text, View, type ScrollViewInstance } from 'react-native';
+import { ScrollView, View, type ScrollViewInstance } from 'react-native';
 
-import { formatAmount, percentOf } from '../domain/money.ts';
+import { percentOf } from '../domain/money.ts';
 import { goalStatusLabel } from '../domain/savings.ts';
 import type { SavingsEntry } from '../domain/types.ts';
 import { createAccountsRepository, type AccountWithBalance } from '../repositories/accounts.ts';
 import { createSavingsRepository, type GoalInput, type GoalWithProgress } from '../repositories/savings.ts';
 import { createSettingsRepository } from '../repositories/settings.ts';
+import { useDisplay } from './display.tsx';
+import { Button, Text } from './elements.tsx';
 import { GoalDetails } from './GoalDetails.tsx';
 import { GoalForm } from './GoalForm.tsx';
-import { labelOf, messageOf, styles, type ScreenProps } from './shared.tsx';
+import { type ScreenProps } from './shared.tsx';
 
 /** `goalId` is the open goal, or null for a new one or the list. */
 interface Place {
@@ -29,6 +31,7 @@ interface Data {
 const LIST: Place = { view: 'list', goalId: null };
 
 export function SavingsScreen({ db, revision }: ScreenProps) {
+  const { t, money, messageOf, labelOf, styles } = useDisplay();
   const [repository] = useState(() => createSavingsRepository(db));
   const [data, setData] = useState<Data | null>(null);
   const [place, setPlace] = useState(LIST);
@@ -63,7 +66,7 @@ export function SavingsScreen({ db, revision }: ScreenProps) {
     return () => {
       active = false;
     };
-  }, [read, place.goalId, revision]);
+  }, [read, place.goalId, revision, messageOf]);
 
   useEffect(() => {
     scroll.current?.scrollTo({ y: 0, animated: false });
@@ -87,7 +90,7 @@ export function SavingsScreen({ db, revision }: ScreenProps) {
       );
       setProblem('');
     } catch (error) {
-      setProblem(`Saved, but the screen could not be updated: ${messageOf(error)}`);
+      setProblem(t('Saved, but the screen could not be updated: {problem}', { problem: messageOf(error) }));
     }
   }
 
@@ -110,17 +113,25 @@ export function SavingsScreen({ db, revision }: ScreenProps) {
     return (
       <>
         <Text style={styles.strong}>
-          {item.name} · {goalStatusLabel(item)}
+          {item.name} · {t(goalStatusLabel(item))}
         </Text>
         <Text>
-          {formatAmount(savedMinor, currencyCode)} of {formatAmount(targetMinor, currencyCode)} {currencyCode} ·{' '}
-          {percentOf(savedMinor, targetMinor)}%
-          {boxCount === null ? '' : ` · ${item.filledBoxes.length} of ${boxCount} boxes`}
+          {t('{saved} of {target} {currency} · {percent}%', {
+            saved: money(savedMinor, currencyCode),
+            target: money(targetMinor, currencyCode),
+            currency: currencyCode,
+            percent: percentOf(savedMinor, targetMinor),
+          })}
+          {boxCount === null
+            ? ''
+            : ` · ${t('{filled} of {count} boxes', { filled: item.filledBoxes.length, count: boxCount })}`}
         </Text>
-        {item.targetDate ? <Text>Target date: {item.targetDate}</Text> : null}
+        {item.targetDate ? <Text>{t('Target date: {date}', { date: item.targetDate })}</Text> : null}
         {account ? (
           <Text>
-            {item.status === 'completed' ? 'Was set aside in' : 'Set aside in'} {labelOf(account)}
+            {t(item.status === 'completed' ? 'Was set aside in {account}' : 'Set aside in {account}', {
+              account: labelOf(account),
+            })}
           </Text>
         ) : null}
       </>
@@ -143,7 +154,7 @@ export function SavingsScreen({ db, revision }: ScreenProps) {
     if (place.view === 'details' && goal) {
       return (
         <>
-          <Button title="Back to all goals" onPress={() => open(LIST)} />
+          <Button title={t('Back to all goals')} onPress={() => open(LIST)} />
           {describe(goal)}
           <GoalDetails
             key={goal.id}
@@ -159,17 +170,17 @@ export function SavingsScreen({ db, revision }: ScreenProps) {
     // Also where a goal that was just deleted leads.
     return (
       <>
-        <Text style={styles.heading}>Savings goals</Text>
-        <Text>Saving sets money aside. It stays in your account and is not counted as an expense.</Text>
-        <Button title="New goal" onPress={() => open({ view: 'form', goalId: null })} />
-        {loaded.goals.length === 0 ? <Text>No savings goals yet</Text> : null}
+        <Text style={styles.heading}>{t('Savings goals')}</Text>
+        <Text>{t('Saving sets money aside. It stays in your account and is not counted as an expense.')}</Text>
+        <Button title={t('New goal')} onPress={() => open({ view: 'form', goalId: null })} />
+        {loaded.goals.length === 0 ? <Text>{t('No savings goals yet')}</Text> : null}
         {loaded.goals.map((item) => (
           <View key={item.id} style={styles.item}>
             {describe(item)}
             <View style={styles.row}>
               <Button
-                title="Open"
-                accessibilityLabel={`Open ${item.name}`}
+                title={t('Open')}
+                accessibilityLabel={t('Open {name}', { name: item.name })}
                 onPress={() => open({ view: 'details', goalId: item.id })}
               />
             </View>
