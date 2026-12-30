@@ -5,14 +5,16 @@ import type { CategorySpending, CurrencyTotals } from '../repositories/reports.t
 import { styles } from './shared.tsx';
 
 interface Props {
+  /** The dates that the totals cover. */
+  period: string;
   totals: CurrencyTotals[];
   spending: CategorySpending[];
 }
 
-export function TotalsSummary({ totals, spending }: Props) {
+export function TotalsSummary({ period, totals, spending }: Props) {
   return (
     <>
-      <Text style={styles.heading}>Totals</Text>
+      <Text style={styles.heading}>Totals, {period}</Text>
       {totals.length === 0 ? <Text>No matching transactions</Text> : null}
       {totals.map(({ currencyCode, incomeMinor, expenseMinor, netMinor }) => (
         <View key={currencyCode}>

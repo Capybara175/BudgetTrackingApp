@@ -1,71 +1,99 @@
-import { useEffect, useRef, useState } from 'react';
-import { Button, ScrollView, Text, View, type ScrollViewInstance } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Button, FlatList, Modal, Text, TextInput, View } from 'react-native';
 
-import { toIsoDate } from '../domain/date.ts';
-import { formatAmount } from '../domain/money.ts';
-import type { PeriodRules } from '../domain/period.ts';
-import type { TransactionFilter } from '../domain/transaction-filter.ts';
-import type { Account, Category, Transaction } from '../domain/types.ts';
+import type { TransactionFilter, TransactionSort } from '../domain/transaction-filter.ts';
+import type { Account, Category, Settings, Transaction } from '../domain/types.ts';
 import { createAccountsRepository } from '../repositories/accounts.ts';
 import { createCategoriesRepository } from '../repositories/categories.ts';
 import { createReportsRepository, type CategorySpending, type CurrencyTotals } from '../repositories/reports.ts';
 import { createSettingsRepository } from '../repositories/settings.ts';
 import { createTransactionsRepository } from '../repositories/transactions.ts';
-import { alertProblem, confirmDelete, labelOf, messageOf, styles, type ScreenProps } from './shared.tsx';
+import { EntryForm } from './EntryForm.tsx';
+import { alertProblem, labelOf, messageOf, Options, styles, type ScreenProps } from './shared.tsx';
 import { TotalsSummary } from './TotalsSummary.tsx';
-import { emptyFields, readFields, TransactionFields } from './TransactionFields.tsx';
 import { TransactionFilters } from './TransactionFilters.tsx';
+import { TransactionRow } from './TransactionRow.tsx';
+
+/** How long to wait after a key before searching, so that typing stays smooth. */
+const SEARCH_DELAY_MS = 250;
+
+const SORT_LABELS: { value: TransactionSort; label: string }[] = [
+  { value: 'newest', label: 'newest' },
+  { value: 'oldest', label: 'oldest' },
+  { value: 'largest', label: 'largest' },
+  { value: 'smallest', label: 'smallest' },
+  { value: 'name', label: 'name' },
+];
 
 interface Results {
   transactions: Transaction[];
   /** Null when they could not be worked out; `problem` then says why. */
-  summary: { totals: CurrencyTotals[]; spending: CategorySpending[] } | null;
+  summary: { period: string; totals: CurrencyTotals[]; spending: CategorySpending[] } | null;
   problem: string;
+}
+
+interface Reference {
+  categories: Category[];
+  accounts: Account[];
+  settings: Settings;
+}
+
+function periodLabel({ from, to }: TransactionFilter): string {
+  if (from && to) return `${from} to ${to}`;
+  if (from) return `from ${from}`;
+  return to ? `until ${to}` : 'all dates';
 }
 
 /** Deliberately plain: just enough interface to exercise the data layer. */
 export function TransactionsScreen({ db, revision }: ScreenProps) {
   const [repositories] = useState(() => ({
     transactions: createTransactionsRepository(db),
-    accounts: createAccountsRepository(db),
-    categories: createCategoriesRepository(db),
     reports: createReportsRepository(db),
-    settings: createSettingsRepository(db),
   }));
   const [filter, setFilter] = useState<TransactionFilter>({});
+  const [searchText, setSearchText] = useState('');
+  const [search, setSearch] = useState('');
+  const [sort, setSort] = useState<TransactionSort>('newest');
   /** Increased after every write, so that the results are read again. */
   const [writes, setWrites] = useState(0);
   const [results, setResults] = useState<Results>({ transactions: [], summary: null, problem: '' });
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [accounts, setAccounts] = useState<Account[]>([]);
   const [currencies, setCurrencies] = useState<string[]>([]);
-  const [periodRules, setPeriodRules] = useState<PeriodRules | null>(null);
-  const [form, setForm] = useState(() => emptyFields(''));
+  /** Null until loaded. */
+  const [reference, setReference] = useState<Reference | null>(null);
   const [preferredCurrency, setPreferredCurrency] = useState('');
-  const [editing, setEditing] = useState<Transaction | null>(null);
+  /** The open entry form, or null. */
+  const [entry, setEntry] = useState<{ editing: Transaction | null } | null>(null);
+  const [message, setMessage] = useState('');
   const [problem, setProblem] = useState('');
-  const saving = useRef(false);
-  const scroll = useRef<ScrollViewInstance>(null);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(searchText), SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [searchText]);
 
   useEffect(() => {
     let active = true; // Ignore an answer that arrives after the filter has changed again.
+    const query = { ...filter, search };
     Promise.allSettled([
-      repositories.transactions.list(filter),
-      Promise.all([repositories.reports.totals(filter), repositories.reports.spendingByCategory(filter)]),
+      repositories.transactions.list(query, sort),
+      Promise.all([repositories.reports.totals(query), repositories.reports.spendingByCategory(query)]),
     ]).then(([list, reports]) => {
       if (!active) return;
       const failure = [list, reports].find((result) => result.status === 'rejected');
       // On failure show the reason, never results that belong to a previous filter.
       setResults({
         transactions: list.status === 'fulfilled' ? list.value : [],
-        summary: reports.status === 'fulfilled' ? { totals: reports.value[0], spending: reports.value[1] } : null,
+        summary:
+          reports.status === 'fulfilled'
+            ? { period: periodLabel(query), totals: reports.value[0], spending: reports.value[1] }
+            : null,
         problem: failure ? messageOf(failure.reason) : '',
       });
     });
     return () => {
       active = false;
     };
-  }, [repositories, filter, revision, writes]);
+  }, [repositories, filter, search, sort, revision, writes]);
 
   useEffect(() => {
     let active = true;
@@ -85,18 +113,14 @@ export function TransactionsScreen({ db, revision }: ScreenProps) {
   useEffect(() => {
     let active = true;
     Promise.all([
-      repositories.categories.list(),
-      repositories.accounts.list(),
-      repositories.settings.get(),
+      createCategoriesRepository(db).list(),
+      createAccountsRepository(db).list(),
+      createSettingsRepository(db).get(),
     ]).then(
-      ([allCategories, allAccounts, settings]) => {
+      ([categories, accounts, settings]) => {
         if (!active) return;
-        setCategories(allCategories);
-        setAccounts(allAccounts);
-        setPeriodRules(settings);
-        const preferred = settings.preferredCurrencyCode ?? '';
-        setPreferredCurrency(preferred);
-        setForm((current) => ({ ...current, currencyCode: current.currencyCode || preferred }));
+        setReference({ categories, accounts, settings });
+        setPreferredCurrency(settings.preferredCurrencyCode ?? '');
       },
       (error: unknown) => {
         if (active) setProblem(messageOf(error));
@@ -105,135 +129,107 @@ export function TransactionsScreen({ db, revision }: ScreenProps) {
     return () => {
       active = false;
     };
-  }, [repositories]);
+  }, [db]);
 
-  function startEditing(transaction: Transaction) {
-    setProblem('');
-    setEditing(transaction);
-    setForm({
-      amount: formatAmount(transaction.amountMinor, transaction.currencyCode),
-      type: transaction.type,
-      currencyCode: transaction.currencyCode,
-      date: transaction.transactionDate,
-      categoryId: transaction.categoryId,
-      accountId: transaction.accountId,
-      note: transaction.note ?? '',
-    });
-    scroll.current?.scrollTo({ y: 0 });
-  }
+  const names = useMemo(
+    () => new Map([...(reference?.categories ?? []), ...(reference?.accounts ?? [])].map((item) => [item.id, labelOf(item)])),
+    [reference],
+  );
 
-  function stopEditing() {
-    setProblem('');
-    setEditing(null);
-    setForm(emptyFields(preferredCurrency));
-  }
+  const open = useCallback((editing: Transaction | null) => {
+    setMessage('');
+    setEntry({ editing });
+  }, []);
 
-  async function save() {
-    if (saving.current) return; // A double tap must not save twice.
-    saving.current = true;
-    try {
-      const input = {
-        ...readFields(form),
-        transactionDate: form.date.trim() || (editing ? '' : toIsoDate(new Date())),
-      };
-      if (editing) await repositories.transactions.update(editing.id, input);
-      else await repositories.transactions.create(input);
-      setWrites((current) => current + 1);
-      setProblem('');
-      setEditing(null);
-      // Only a new entry changes the default; correcting an old one in another currency must not.
-      const preferred = editing ? preferredCurrency : input.currencyCode;
-      setPreferredCurrency(preferred);
-      setForm(emptyFields(preferred));
+  const remove = useCallback(
+    async (transaction: Transaction) => {
       try {
-        if (!editing) await repositories.settings.setPreferredCurrency(input.currencyCode);
-      } catch {
-        // Say that it was saved, so that the user does not enter it a second time.
-        setProblem('Saved, but the default currency could not be updated.');
+        await repositories.transactions.delete(transaction.id);
+        setMessage('');
+        setWrites((current) => current + 1);
+      } catch (error) {
+        alertProblem(error);
       }
-    } catch (error) {
-      setProblem(messageOf(error));
-    } finally {
-      saving.current = false;
-    }
-  }
+    },
+    [repositories],
+  );
 
-  async function remove(transaction: Transaction) {
-    try {
-      await repositories.transactions.delete(transaction.id);
-      setWrites((current) => current + 1);
-      if (editing?.id === transaction.id) stopEditing();
-    } catch (error) {
-      alertProblem(error);
-    }
-  }
-
-  const nameOf = (items: (Category | Account)[], id: string | null) => {
-    const item = items.find((candidate) => candidate.id === id);
-    return item && labelOf(item);
-  };
-
-  return (
-    <ScrollView
-      ref={scroll}
-      contentContainerStyle={styles.screen}
-      keyboardShouldPersistTaps="handled"
-      automaticallyAdjustKeyboardInsets
-    >
-      <Text style={styles.heading}>{editing ? 'Edit transaction' : 'New transaction'}</Text>
-      <TransactionFields
-        values={form}
-        datePlaceholder={editing ? 'Date (YYYY-MM-DD)' : 'Date (YYYY-MM-DD), blank for today'}
-        categories={categories}
-        accounts={accounts}
-        editing={editing}
-        onChange={(fields) => setForm((current) => ({ ...current, ...fields }))}
+  const renderItem = useCallback(
+    ({ item }: { item: Transaction }) => (
+      <TransactionRow
+        transaction={item}
+        category={names.get(item.categoryId)}
+        account={item.accountId ? names.get(item.accountId) : undefined}
+        onEdit={open}
+        onDelete={remove}
       />
-      {problem ? (
-        <Text style={styles.problem} accessibilityRole="alert">
-          {problem}
-        </Text>
-      ) : null}
-      <Button title={editing ? 'Save changes' : 'Add transaction'} onPress={() => void save()} />
-      {editing ? <Button title="Cancel" onPress={stopEditing} /> : null}
+    ),
+    [names, open, remove],
+  );
 
-      <TransactionFilters
-        filter={filter}
-        categories={categories}
-        accounts={accounts}
-        currencies={currencies}
-        periodRules={periodRules}
-        onChange={setFilter}
+  const header = (
+    <View style={styles.listHeader}>
+      <Button title="New transaction" disabled={reference === null} onPress={() => open(null)} />
+      {message ? <Text accessibilityRole="alert">{message}</Text> : null}
+      {/* Above everything whose height depends on the results, so that it stays put while typing. */}
+      <TextInput
+        style={styles.input}
+        accessibilityLabel="Search"
+        placeholder="Search notes, categories and accounts"
+        autoCorrect={false}
+        clearButtonMode="while-editing"
+        value={searchText}
+        onChangeText={setSearchText}
       />
-      {results.problem ? (
+      <Options options={SORT_LABELS} selected={sort} onSelect={(value) => setSort(value)} />
+      {problem || results.problem ? (
         <Text style={styles.problem} accessibilityRole="alert">
-          {results.problem}
+          {problem || results.problem}
         </Text>
       ) : null}
       {results.summary ? <TotalsSummary {...results.summary} /> : null}
-
+      <TransactionFilters
+        filter={filter}
+        categories={reference?.categories ?? []}
+        accounts={reference?.accounts ?? []}
+        currencies={currencies}
+        periodRules={reference?.settings ?? null}
+        onChange={setFilter}
+      />
       <Text style={styles.heading}>Transactions ({results.transactions.length})</Text>
-      {results.transactions.map((transaction) => (
-        <View key={transaction.id} style={styles.item}>
-          <Text>
-            {transaction.transactionDate} · {nameOf(categories, transaction.categoryId)}
-            {transaction.accountId ? ` · ${nameOf(accounts, transaction.accountId)}` : ''}
-          </Text>
-          <Text>
-            {transaction.type === 'income' ? '+' : '-'}
-            {formatAmount(transaction.amountMinor, transaction.currencyCode)} {transaction.currencyCode}
-          </Text>
-          {transaction.note ? <Text>{transaction.note}</Text> : null}
-          <View style={styles.row}>
-            <Button title="Edit" onPress={() => startEditing(transaction)} />
-            <Button
-              title="Delete"
-              color="#b00020"
-              onPress={() => confirmDelete('transaction', () => void remove(transaction))}
-            />
-          </View>
-        </View>
-      ))}
-    </ScrollView>
+    </View>
+  );
+
+  return (
+    <>
+      <FlatList
+        contentContainerStyle={styles.list}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+        data={results.transactions}
+        keyExtractor={({ id }) => id}
+        renderItem={renderItem}
+        ListHeaderComponent={header}
+      />
+      {entry && reference ? (
+        <Modal animationType="slide" onRequestClose={() => setEntry(null)}>
+          <EntryForm
+            db={db}
+            editing={entry.editing}
+            categories={reference.categories}
+            accounts={reference.accounts}
+            preferredCurrency={preferredCurrency}
+            firstDayOfWeek={reference.settings.firstDayOfWeek}
+            onSaved={(saved, newCurrency) => {
+              setEntry(null);
+              setMessage(saved);
+              if (newCurrency) setPreferredCurrency(newCurrency);
+              setWrites((current) => current + 1);
+            }}
+            onCancel={() => setEntry(null)}
+          />
+        </Modal>
+      ) : null}
+    </>
   );
 }

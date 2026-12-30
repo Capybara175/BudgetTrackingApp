@@ -1,6 +1,7 @@
 import { Alert, Button, StyleSheet, View } from 'react-native';
 
 import type { Database } from '../db/database.ts';
+import type { Frequency } from '../domain/types.ts';
 
 export interface ScreenProps {
   db: Database;
@@ -13,6 +14,8 @@ export const messageOf = (error: unknown) => (error instanceof Error ? error.mes
 /** Label for something that past transactions may still refer to. */
 export const labelOf = ({ name, isArchived }: { name: string; isArchived: boolean }) =>
   isArchived ? `${name} (archived)` : name;
+
+export const frequencyLabel = (frequency: Frequency) => (frequency === 'workday' ? 'every work day' : frequency);
 
 /** For actions on a list item: a message beside the form could be scrolled out of sight. */
 export const alertProblem = (error: unknown) => Alert.alert('That did not work', messageOf(error));
@@ -54,4 +57,14 @@ export const styles = StyleSheet.create({
   problem: { color: '#b00020' },
   item: { borderTopWidth: 1, borderColor: '#ccc', paddingTop: 10, gap: 4 },
   strong: { fontWeight: '600' },
+  placeholder: { color: '#777' },
+  /** Cells of equal width: give each one `grow` or `gridText`. */
+  gridRow: { flexDirection: 'row', alignItems: 'center' },
+  gridText: { flex: 1, textAlign: 'center' },
+  /** For a form that covers the whole screen. */
+  belowStatusBar: { paddingTop: 60 },
+  /** Without `gap`, which would also be added around the parts of a long list that are not drawn. */
+  list: { padding: 20, paddingBottom: 60 },
+  listHeader: { gap: 10 },
+  listItem: { marginTop: 10 },
 });

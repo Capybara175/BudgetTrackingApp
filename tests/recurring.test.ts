@@ -382,3 +382,38 @@ test('upgrading a version 6 database keeps recurring transactions, their order a
   );
   assert.deepEqual(indexes.map(({ name }) => name), ['recurring_by_account', 'recurring_by_category']);
 });
+
+test('starting one adds the first transaction exactly once', async () => {
+  const { recurring, dates } = await setup();
+  const { recurring: started, added } = await recurring.start({ ...RENT, startDate: '2026-01-15' });
+  assert.equal(added, 1);
+  assert.equal(started.nextDate, '2026-02-15');
+  assert.deepEqual(await recurring.list(), [started]);
+  assert.equal(await recurring.addDue(), 0);
+  assert.deepEqual(await dates(), ['2026-01-15']);
+});
+
+test('starting one with a later date adds nothing until that date', async () => {
+  const { recurring, dates, setToday } = await setup();
+  const { recurring: started, added } = await recurring.start(RENT);
+  assert.equal(added, 0);
+  assert.equal(started.nextDate, '2026-01-31');
+  setToday(2026, 1, 31);
+  assert.equal(await recurring.addDue(), 1);
+  assert.deepEqual(await dates(), ['2026-01-31']);
+});
+
+test('starting one while due ones are being added adds nothing twice', async () => {
+  const { recurring, dates } = await setup();
+  await Promise.all([recurring.addDue(), recurring.start({ ...RENT, startDate: '2026-01-15' }), recurring.addDue()]);
+  assert.deepEqual(await dates(), ['2026-01-15']);
+});
+
+test('if the first transaction cannot be added, nothing is saved', async () => {
+  const { db, recurring, dates } = await setup();
+  await db.exec(`CREATE TRIGGER fail BEFORE INSERT ON transactions BEGIN SELECT RAISE(ABORT, 'disk full'); END`);
+  await assert.rejects(recurring.start({ ...RENT, startDate: '2026-01-15' }), /disk full/);
+  assert.deepEqual(await recurring.list(), []);
+  assert.deepEqual(await dates(), []);
+  await refusesFields(recurring.start({ ...RENT, amountMinor: 0 }), 'amountMinor');
+});

@@ -1,7 +1,8 @@
 import type { Database, SqlExecutor } from '../db/database.ts';
 import { NotFoundError, ValidationError } from '../domain/errors.ts';
 import { checkTransactionInput, type TransactionInput, type TransactionIssue } from '../domain/transaction-input.ts';
-import type { TransactionFilter } from '../domain/transaction-filter.ts';
+import { plainText } from '../domain/search.ts';
+import type { TransactionFilter, TransactionSort } from '../domain/transaction-filter.ts';
 import type { Transaction } from '../domain/types.ts';
 import { whereTransactions } from './filter-sql.ts';
 import { newId } from './helpers.ts';
@@ -10,8 +11,12 @@ export interface TransactionsRepository {
   /** Throws `ValidationError`, listing every problem, if the input is not acceptable. */
   create(input: TransactionInput): Promise<Transaction>;
   getById(id: string): Promise<Transaction | null>;
-  /** Newest date first; within a day, most recently added first. Throws `ValidationError` for a bad filter. */
-  list(filter?: TransactionFilter): Promise<Transaction[]>;
+  /**
+   * Newest date first unless told otherwise; within a day, most recently added first. Amounts are
+   * only compared within a currency, so each currency is listed on its own. Throws `ValidationError`
+   * for a bad filter.
+   */
+  list(filter?: TransactionFilter, sort?: TransactionSort): Promise<Transaction[]>;
   /** Replaces all editable fields. Throws `NotFoundError` or `ValidationError`. */
   update(id: string, input: TransactionInput): Promise<Transaction>;
   /** Permanent. Throws `NotFoundError` if there is nothing to delete. */
@@ -23,6 +28,16 @@ const SELECT = `
          transaction_date AS transactionDate, category_id AS categoryId, account_id AS accountId,
          note, created_at AS createdAt, updated_at AS updatedAt
   FROM transactions`;
+
+// rowid grows with each insert, which settles ties within the same millisecond.
+const NEWEST = 'transaction_date DESC, created_at DESC, rowid DESC';
+const ORDER_BY: Record<TransactionSort, string> = {
+  newest: NEWEST,
+  oldest: 'transaction_date, created_at, rowid',
+  largest: `currency_code, amount_minor DESC, ${NEWEST}`,
+  smallest: `currency_code, amount_minor, ${NEWEST}`,
+  name: NEWEST, // Then sorted by `sortByName`.
+};
 
 export function createTransactionsRepository(
   db: Database,
@@ -38,13 +53,10 @@ export function createTransactionsRepository(
 
     getById: (id) => find(db, id),
 
-    async list(filter = {}) {
-      const { where, params } = whereTransactions(filter);
-      // rowid grows with each insert, which settles ties within the same millisecond.
-      return db.getAll<Transaction>(
-        `${SELECT} ${where} ORDER BY transaction_date DESC, created_at DESC, rowid DESC`,
-        params,
-      );
+    async list(filter = {}, sort = 'newest') {
+      const { where, params } = await whereTransactions(db, filter);
+      const transactions = await db.getAll<Transaction>(`${SELECT} ${where} ORDER BY ${ORDER_BY[sort]}`, params);
+      return sort === 'name' ? sortByName(db, transactions) : transactions;
     },
 
     update: (id, input) =>
@@ -65,6 +77,19 @@ export function createTransactionsRepository(
       if (changes === 0) throw new NotFoundError('transaction');
     },
   };
+}
+
+/** Keeps the given order for equal names. In JavaScript because SQLite only ignores case for A to Z. */
+async function sortByName(db: SqlExecutor, transactions: Transaction[]): Promise<Transaction[]> {
+  const categories = await db.getAll<{ id: string; name: string }>('SELECT id, name FROM categories');
+  const categoryNames = new Map(categories.map(({ id, name }) => [id, name]));
+  return transactions
+    .map((transaction) => ({
+      transaction,
+      name: plainText(transaction.note ?? categoryNames.get(transaction.categoryId) ?? ''),
+    }))
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    .map(({ transaction }) => transaction);
 }
 
 const find = (db: SqlExecutor, id: string) => db.getFirst<Transaction>(`${SELECT} WHERE id = ?`, [id]);

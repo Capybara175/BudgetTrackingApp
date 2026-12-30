@@ -9,10 +9,8 @@ import { createAccountsRepository } from '../repositories/accounts.ts';
 import { createCategoriesRepository } from '../repositories/categories.ts';
 import { createRecurringRepository, type RecurringWithNext } from '../repositories/recurring.ts';
 import { createSettingsRepository } from '../repositories/settings.ts';
-import { alertProblem, confirmDelete, messageOf, Options, styles, type ScreenProps } from './shared.tsx';
-import { emptyFields, readFields, TransactionFields } from './TransactionFields.tsx';
-
-const frequencyLabel = (frequency: Frequency) => (frequency === 'workday' ? 'every work day' : frequency);
+import { alertProblem, confirmDelete, frequencyLabel, messageOf, Options, styles, type ScreenProps } from './shared.tsx';
+import { applyChange, emptyFields, readFields, TransactionFields } from './TransactionFields.tsx';
 
 export function RecurringScreen({ db, revision }: ScreenProps) {
   const [repository] = useState(() => createRecurringRepository(db));
@@ -24,6 +22,7 @@ export function RecurringScreen({ db, revision }: ScreenProps) {
   const [endDate, setEndDate] = useState('');
   const [editing, setEditing] = useState<RecurringWithNext | null>(null);
   const [preferredCurrency, setPreferredCurrency] = useState('');
+  const [firstDayOfWeek, setFirstDayOfWeek] = useState(1);
   const [message, setMessage] = useState('');
   const saving = useRef(false);
   const scroll = useRef<ScrollViewInstance>(null);
@@ -41,6 +40,7 @@ export function RecurringScreen({ db, revision }: ScreenProps) {
         setItems(list);
         setCategories(allCategories);
         setAccounts(allAccounts);
+        setFirstDayOfWeek(settings.firstDayOfWeek);
         const preferred = settings.preferredCurrencyCode ?? '';
         setPreferredCurrency(preferred);
         setFields((current) => ({ ...current, currencyCode: current.currencyCode || preferred }));
@@ -154,7 +154,8 @@ export function RecurringScreen({ db, revision }: ScreenProps) {
         categories={categories}
         accounts={accounts}
         editing={editing}
-        onChange={(changed) => setFields((current) => ({ ...current, ...changed }))}
+        firstDayOfWeek={firstDayOfWeek}
+        onChange={(change) => setFields((current) => applyChange(current, change))}
       />
       <Options
         options={FREQUENCIES.map((value) => ({ value, label: frequencyLabel(value) }))}

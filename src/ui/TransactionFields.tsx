@@ -4,6 +4,8 @@ import { isSupportedCurrency } from '../domain/currency.ts';
 import { ValidationError } from '../domain/errors.ts';
 import { parseAmount } from '../domain/money.ts';
 import type { Account, Category, TransactionType } from '../domain/types.ts';
+import { AmountField } from './AmountField.tsx';
+import { DateField } from './DateField.tsx';
 import { labelOf, Options, styles } from './shared.tsx';
 
 /** What has been typed or chosen, before it is checked. */
@@ -16,6 +18,14 @@ export interface FieldValues {
   accountId: string | null;
   note: string;
 }
+
+/** New values, or how to work them out from the current ones. */
+export type FieldChange = Partial<FieldValues> | ((current: FieldValues) => Partial<FieldValues>);
+
+export const applyChange = (current: FieldValues, change: FieldChange): FieldValues => ({
+  ...current,
+  ...(typeof change === 'function' ? change(current) : change),
+});
 
 export const emptyFields = (currencyCode: string): FieldValues => ({
   amount: '',
@@ -51,10 +61,21 @@ interface Props {
   accounts: Account[];
   /** The stored version when editing: only it may keep an archived category or account. */
   editing?: { categoryId: string; accountId: string | null } | null;
-  onChange(fields: Partial<FieldValues>): void;
+  firstDayOfWeek: number;
+  startWithKeypad?: boolean;
+  onChange(change: FieldChange): void;
 }
 
-export function TransactionFields({ values, datePlaceholder, categories, accounts, editing, onChange }: Props) {
+export function TransactionFields({
+  values,
+  datePlaceholder,
+  categories,
+  accounts,
+  editing,
+  firstDayOfWeek,
+  startWithKeypad = false,
+  onChange,
+}: Props) {
   const categoryOptions = categories.filter(
     ({ id, type, isArchived }) => type === values.type && (!isArchived || id === editing?.categoryId),
   );
@@ -76,13 +97,11 @@ export function TransactionFields({ values, datePlaceholder, categories, account
         selected={values.type}
         onSelect={(type) => onChange({ type, categoryId: values.type === type ? values.categoryId : '' })}
       />
-      <TextInput
-        style={styles.input}
-        accessibilityLabel="Amount"
-        placeholder="Amount, such as 120.50"
-        keyboardType="numbers-and-punctuation"
+      <AmountField
         value={values.amount}
-        onChangeText={(amount) => onChange({ amount })}
+        currencyCode={values.currencyCode}
+        startOpen={startWithKeypad}
+        onChange={(change) => onChange((current) => ({ amount: change(current.amount) }))}
       />
       <TextInput
         style={styles.input}
@@ -94,13 +113,11 @@ export function TransactionFields({ values, datePlaceholder, categories, account
         value={values.currencyCode}
         onChangeText={(currencyCode) => onChange({ currencyCode })}
       />
-      <TextInput
-        style={styles.input}
-        accessibilityLabel="Date"
-        placeholder={datePlaceholder}
-        keyboardType="numbers-and-punctuation"
+      <DateField
         value={values.date}
-        onChangeText={(date) => onChange({ date })}
+        placeholder={datePlaceholder}
+        firstDayOfWeek={firstDayOfWeek}
+        onChange={(date) => onChange({ date })}
       />
       <Options
         options={categoryOptions.map((category) => ({ value: category.id, label: labelOf(category) }))}
@@ -119,8 +136,8 @@ export function TransactionFields({ values, datePlaceholder, categories, account
       ) : null}
       <TextInput
         style={styles.input}
-        accessibilityLabel="Note"
-        placeholder="Note (optional)"
+        accessibilityLabel="Name or note"
+        placeholder="Name or note (optional)"
         value={values.note}
         onChangeText={(note) => onChange({ note })}
       />

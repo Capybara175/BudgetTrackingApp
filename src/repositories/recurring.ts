@@ -34,6 +34,8 @@ export interface RecurringRepository {
   list(): Promise<RecurringWithNext[]>;
   /** Only saves the schedule; call `addDue` to add anything already due. */
   create(input: RecurringInput): Promise<RecurringWithNext>;
+  /** Saves the schedule together with everything already due: both are saved, or neither. */
+  start(input: RecurringInput): Promise<{ recurring: RecurringWithNext; added: number }>;
   /**
    * Replaces all fields, for the future only: what is already due is first added as it was, and the
    * next date is always after today. So no date is added twice, and none is filled in afterwards.
@@ -58,32 +60,13 @@ export function createRecurringRepository(db: Database, now: () => Date = () => 
   return {
     list: async () => (await db.getAll<RecurringTransaction>(`${SELECT} ORDER BY created_at, rowid`)).map(withNext),
 
-    create: (input) =>
+    create: (input) => db.transaction((tx) => insertRecurring(tx, input, now())),
+
+    start: (input) =>
       db.transaction(async (tx) => {
-        const issues = await check(tx, input, toIsoDate(now()));
-        if (issues.length > 0) throw new ValidationError(issues);
-        const id = await newId(tx);
-        const timestamp = now().toISOString();
-        await tx.run(
-          `INSERT INTO recurring_transactions (id, amount_minor, type, currency_code, category_id, account_id, note,
-                                               frequency, start_date, end_date, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [
-            id,
-            input.amountMinor,
-            input.type,
-            input.currencyCode,
-            input.categoryId,
-            input.accountId,
-            input.note?.trim() || null,
-            input.frequency,
-            input.startDate,
-            input.endDate,
-            timestamp,
-            timestamp,
-          ],
-        );
-        return getExisting(tx, id);
+        const { id } = await insertRecurring(tx, input, now());
+        const added = await addDueFor(tx, id, now());
+        return { recurring: await getExisting(tx, id), added };
       }),
 
     update: (id, input) =>
@@ -128,6 +111,33 @@ export function createRecurringRepository(db: Database, now: () => Date = () => 
       return added;
     },
   };
+}
+
+async function insertRecurring(tx: SqlExecutor, input: RecurringInput, now: Date): Promise<RecurringWithNext> {
+  const issues = await check(tx, input, toIsoDate(now));
+  if (issues.length > 0) throw new ValidationError(issues);
+  const id = await newId(tx);
+  const timestamp = now.toISOString();
+  await tx.run(
+    `INSERT INTO recurring_transactions (id, amount_minor, type, currency_code, category_id, account_id, note,
+                                         frequency, start_date, end_date, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id,
+      input.amountMinor,
+      input.type,
+      input.currencyCode,
+      input.categoryId,
+      input.accountId,
+      input.note?.trim() || null,
+      input.frequency,
+      input.startDate,
+      input.endDate,
+      timestamp,
+      timestamp,
+    ],
+  );
+  return getExisting(tx, id);
 }
 
 /**

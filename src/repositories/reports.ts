@@ -31,7 +31,7 @@ export interface ReportsRepository {
 export function createReportsRepository(db: SqlExecutor): ReportsRepository {
   return {
     async totals(filter) {
-      const { where, params } = whereTransactions(filter);
+      const { where, params } = await whereTransactions(db, filter);
       const rows = await db.getAll<{ currencyCode: string; income: string; expense: string }>(
         `SELECT currency_code AS currencyCode,
                 CAST(SUM(CASE WHEN type = 'income' THEN amount_minor ELSE 0 END) AS TEXT) AS income,
@@ -48,7 +48,7 @@ export function createReportsRepository(db: SqlExecutor): ReportsRepository {
     },
 
     async spendingByCategory(filter) {
-      const { where, params } = whereTransactions(filter);
+      const { where, params } = await whereTransactions(db, filter);
       const rows = await db.getAll<Omit<CategorySpending, 'totalMinor'> & { total: string }>(
         `SELECT transactions.currency_code AS currencyCode, categories.id AS categoryId,
                 categories.name AS categoryName, CAST(SUM(transactions.amount_minor) AS TEXT) AS total

@@ -2,7 +2,7 @@
 
 Offline personal finance app: Expo SDK 58, React Native, TypeScript, SQLite on the device.
 
-**Status:** Transactions, categories, accounts, filters, totals, balances, recurring transactions, savings
+**Status:** Transactions, categories, accounts, filters, search, sorting, totals, balances, recurring transactions, savings
 goals, budgets, CSV import and export, full backup and restore, and erasing all data, on deliberately plain screens.
 
 ## Run it
@@ -76,6 +76,18 @@ Local imports include the `.ts` extension so that Node can run the same files as
 
 - Date ranges include both the first and the last day. All chosen filters must match.
 - The list and the totals share one WHERE clause (`src/repositories/filter-sql.ts`), so they always agree.
+- Search looks in the note, category name and account name, ignoring case. Typing "n" also finds "ñ"; typing "ñ" finds
+  only "ñ". Matching runs in JavaScript, because SQLite only ignores case for the letters A to Z.
+- The note doubles as the name. Sorting by name uses the note, or the category if there is none, and ignores accents.
+- Sorting by amount lists each currency on its own, because amounts in different currencies cannot be compared.
+- The list draws only the rows near the screen.
+
+## Entering transactions
+
+- Amounts use the app's own keypad, because the phone's shows a comma in some regions. It ignores keys that would give
+  more decimals than the currency has. Dates can be typed or picked from a calendar.
+- With "Repeat", saving creates a recurring transaction, which adds the first transaction itself. Both are saved
+  together or not at all, so the first one exists exactly once. With a later start date, it is added on that date.
 
 ## Recurring transactions
 

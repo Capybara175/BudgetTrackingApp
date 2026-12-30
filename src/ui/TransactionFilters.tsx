@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Button, Text, TextInput, View } from 'react-native';
 
 import { toIsoDate } from '../domain/date.ts';
@@ -19,6 +20,7 @@ interface Props {
 }
 
 export function TransactionFilters({ filter, categories, accounts, currencies, periodRules, onChange }: Props) {
+  const [showsMore, setShowsMore] = useState(false);
   const change = (fields: Partial<TransactionFilter>) => onChange({ ...filter, ...fields });
   const typed = (text: string) => text.trim() || undefined;
 
@@ -35,33 +37,10 @@ export function TransactionFilters({ filter, categories, accounts, currencies, p
   // The chosen one stays visible even if its last transaction has just been deleted.
   const currencyOptions = [...new Set([...currencies, ...(filter.currencyCode ? [filter.currencyCode] : [])])].sort();
 
-  return (
+  const active = [filter.type, filter.categoryId, filter.accountId, filter.currencyCode].filter(Boolean).length;
+
+  const moreFilters = (
     <>
-      <Text style={styles.heading}>Filters</Text>
-      <View style={styles.row}>
-        {periodButton('This week', 'week')}
-        {periodButton('This month', 'month')}
-        {periodButton('Last month', 'month', -1)}
-        <Button title="All dates" onPress={() => change({ from: undefined, to: undefined })} />
-      </View>
-      <View style={styles.row}>
-        <TextInput
-          style={[styles.input, styles.grow]}
-          accessibilityLabel="Start date"
-          placeholder="From (YYYY-MM-DD)"
-          keyboardType="numbers-and-punctuation"
-          value={filter.from ?? ''}
-          onChangeText={(text) => change({ from: typed(text) })}
-        />
-        <TextInput
-          style={[styles.input, styles.grow]}
-          accessibilityLabel="End date"
-          placeholder="To (YYYY-MM-DD)"
-          keyboardType="numbers-and-punctuation"
-          value={filter.to ?? ''}
-          onChangeText={(text) => change({ to: typed(text) })}
-        />
-      </View>
       <Options
         options={[
           { value: undefined, label: 'any type' },
@@ -111,6 +90,41 @@ export function TransactionFilters({ filter, categories, accounts, currencies, p
           }}
         />
       ) : null}
+    </>
+  );
+
+  return (
+    <>
+      <Text style={styles.heading}>Filters</Text>
+      <View style={styles.row}>
+        {periodButton('This week', 'week')}
+        {periodButton('This month', 'month')}
+        {periodButton('Last month', 'month', -1)}
+        <Button title="All dates" onPress={() => change({ from: undefined, to: undefined })} />
+      </View>
+      <View style={styles.row}>
+        <TextInput
+          style={[styles.input, styles.grow]}
+          accessibilityLabel="Start date"
+          placeholder="From (YYYY-MM-DD)"
+          keyboardType="numbers-and-punctuation"
+          value={filter.from ?? ''}
+          onChangeText={(text) => change({ from: typed(text) })}
+        />
+        <TextInput
+          style={[styles.input, styles.grow]}
+          accessibilityLabel="End date"
+          placeholder="To (YYYY-MM-DD)"
+          keyboardType="numbers-and-punctuation"
+          value={filter.to ?? ''}
+          onChangeText={(text) => change({ to: typed(text) })}
+        />
+      </View>
+      <Button
+        title={`${showsMore ? 'Fewer' : 'More'} filters${active > 0 ? ` (${active} on)` : ''}`}
+        onPress={() => setShowsMore(!showsMore)}
+      />
+      {showsMore ? moreFilters : null}
     </>
   );
 }

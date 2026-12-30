@@ -12,7 +12,13 @@ export interface TransactionFilter {
   categoryId?: string;
   accountId?: string;
   currencyCode?: string;
+  /** Text to find in the note, category name or account name. Blank means any. */
+  search?: string;
 }
+
+/** `name` is the note, or the category if there is none. */
+export const TRANSACTION_SORTS = ['newest', 'oldest', 'largest', 'smallest', 'name'] as const;
+export type TransactionSort = (typeof TRANSACTION_SORTS)[number];
 
 export function assertValidFilter({ from, to }: TransactionFilter): void {
   const issues: FieldIssue<keyof TransactionFilter>[] = [];
