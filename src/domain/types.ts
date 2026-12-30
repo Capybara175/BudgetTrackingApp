@@ -98,6 +98,17 @@ export interface SavingsEntry {
   updatedAt: IsoTimestamp;
 }
 
+/** A spending limit for one currency from one day to another, both included. */
+export interface Budget {
+  id: string;
+  currencyCode: string;
+  startDate: IsoDate;
+  endDate: IsoDate;
+  limitMinor: number;
+  createdAt: IsoTimestamp;
+  updatedAt: IsoTimestamp;
+}
+
 export interface Settings {
   /** Null until the user chooses one. */
   preferredCurrencyCode: string | null;

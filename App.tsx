@@ -6,6 +6,7 @@ import type { Database } from './src/db/database.ts';
 import { getDatabase } from './src/db/open.ts';
 import { createRecurringRepository } from './src/repositories/recurring.ts';
 import { AccountsScreen } from './src/ui/AccountsScreen.tsx';
+import { BudgetsScreen } from './src/ui/BudgetsScreen.tsx';
 import { CategoriesScreen } from './src/ui/CategoriesScreen.tsx';
 import { DataScreen } from './src/ui/DataScreen.tsx';
 import { PreferencesScreen } from './src/ui/PreferencesScreen.tsx';
@@ -19,6 +20,7 @@ const SCREENS = {
   Transactions: TransactionsScreen,
   Categories: CategoriesScreen,
   Accounts: AccountsScreen,
+  Budgets: BudgetsScreen,
   Savings: SavingsScreen,
   Recurring: RecurringScreen,
   Data: DataScreen,

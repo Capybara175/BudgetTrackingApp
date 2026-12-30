@@ -75,7 +75,7 @@ export function DataScreen({ db }: ScreenProps) {
       <Text style={styles.heading}>Export to a spreadsheet</Text>
       <Text>
         Saves all transactions as a CSV file. The file is not encrypted: anyone who has it can read it. It leaves out
-        opening balances and recurring transactions.
+        opening balances, recurring transactions, savings goals and budgets.
       </Text>
       <Button title="Export CSV" disabled={busy} onPress={() => void exportFile()} />
 

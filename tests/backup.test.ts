@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { initializeDatabase } from '../src/db/initialize.ts';
 import { createAccountsRepository } from '../src/repositories/accounts.ts';
 import { BACKUP_COLUMNS, createBackupRepository } from '../src/repositories/backup.ts';
+import { createBudgetsRepository } from '../src/repositories/budgets.ts';
 import { createCategoriesRepository } from '../src/repositories/categories.ts';
 import { createRecurringRepository } from '../src/repositories/recurring.ts';
 import { createSavingsRepository } from '../src/repositories/savings.ts';
@@ -21,6 +22,7 @@ async function setup() {
     transactions: createTransactionsRepository(db, now),
     recurring: createRecurringRepository(db, now),
     savings: createSavingsRepository(db, now),
+    budgets: createBudgetsRepository(db, now),
     settings: createSettingsRepository(db),
   };
   const everything = async () => ({
@@ -29,6 +31,7 @@ async function setup() {
     transactions: await app.transactions.list(),
     recurring: await app.recurring.list(),
     goals: await app.savings.list(),
+    budgets: await app.budgets.list(),
     entries: (await Promise.all((await app.savings.list()).map((goal) => app.savings.entries(goal.id)))).flat(),
     settings: await app.settings.get(),
   });
@@ -53,6 +56,10 @@ async function setupSample() {
   await app.savings.fillBox(goal.id, 3, '2026-01-15');
   await app.savings.addEntry(goal.id, { type: 'withdrawal', amountMinor: 50, entryDate: '2026-01-15', note: null });
   await app.savings.setStatus(goal.id, 'paused');
+  await app.budgets.create(
+    { currencyCode: 'PHP', startDate: '2026-01-01', endDate: '2026-01-31', limitMinor: 9_000 },
+    [{ categoryId: pets.id, limitMinor: 4_000 }],
+  );
   await app.settings.setPreferredCurrency('PHP');
   await app.settings.setPeriodRules({ monthStartDay: 15, firstDayOfWeek: 0 });
   return app;
@@ -88,6 +95,7 @@ test('the preview describes the file and what it would replace, without changing
     categories: 13,
     recurring: 1,
     goals: 1,
+    budgets: 1,
     replacedTransactions: 0,
   });
   assert.deepEqual(await target.everything(), before);
@@ -139,6 +147,10 @@ const damage: [string, (file: BackupFile) => void, RegExp][] = [
   }, /damaged/],
   ['a box outside the challenge', (f) => { f.tables.savings_entries![0]!.box_number = 4; }, /damaged/],
   ['a box with the wrong amount', (f) => { f.tables.savings_entries![0]!.amount_minor = 299; }, /damaged/],
+  ['missing budgets', (f) => { delete f.tables.budgets; }, /damaged/],
+  ['an unsupported budget currency', (f) => { f.tables.budgets![0]!.currency_code = 'ZZZ'; }, /damaged/],
+  ['category limits above the budget', (f) => { f.tables.budget_categories![0]!.limit_minor = 9_001; }, /damaged/],
+  ['a budget that ends before it starts', (f) => { f.tables.budgets![0]!.end_date = '2025-12-31'; }, /damaged/],
   ['an impossible month start', (f) => { f.tables.settings![0]!.month_start_day = 32; }, /damaged/],
   ['a missing setting', (f) => { delete f.tables.settings![0]!.first_day_of_week; }, /damaged/],
   ['an impossible version', (f) => { f.version = 0; }, /damaged/],
@@ -157,6 +169,10 @@ for (const [name, change, error] of damage) {
 }
 
 const DEFAULT_RULES = { monthStartDay: 1, firstDayOfWeek: 1 };
+function removeBudgets(file: BackupFile) {
+  delete file.tables.budgets;
+  delete file.tables.budget_categories;
+}
 function removePeriodSettings(file: BackupFile) {
   delete file.tables.settings![0]!.month_start_day;
   delete file.tables.settings![0]!.first_day_of_week;
@@ -166,6 +182,7 @@ test('a version 1 backup, made before savings existed, still restores', async ()
   const source = await setupSample();
   const { goals: _g, entries: _e, ...expected } = await source.everything();
   const file = JSON.parse(await source.backup.create()) as BackupFile;
+  removeBudgets(file);
   removePeriodSettings(file);
   file.version = 1;
   delete file.tables.savings_goals;
@@ -178,18 +195,31 @@ test('a version 1 backup, made before savings existed, still restores', async ()
   const balances = expected.accounts.map((account) => ({
     ...account, setAsideMinor: 0, availableMinor: account.balanceMinor,
   }));
-  assert.deepEqual(restored, { ...expected, accounts: balances, settings: { ...expected.settings, ...DEFAULT_RULES } });
+  assert.deepEqual(restored, { ...expected, accounts: balances, budgets: [], settings: { ...expected.settings, ...DEFAULT_RULES } });
 });
 
 test('a version 2 backup, made before period settings existed, still restores', async () => {
   const source = await setupSample();
   const expected = await source.everything();
   const file = JSON.parse(await source.backup.create()) as BackupFile;
+  removeBudgets(file);
   removePeriodSettings(file);
   file.version = 2;
   const target = await setupSample();
   await target.backup.restore(JSON.stringify(file));
-  assert.deepEqual(await target.everything(), { ...expected, settings: { ...expected.settings, ...DEFAULT_RULES } });
+  assert.deepEqual(await target.everything(), {
+    ...expected, budgets: [], settings: { ...expected.settings, ...DEFAULT_RULES },
+  });
+});
+
+test('a version 3 backup, made before budgets existed, still restores', async () => {
+  const source = await setupSample();
+  const file = JSON.parse(await source.backup.create()) as BackupFile;
+  removeBudgets(file);
+  file.version = 3;
+  const target = await setupSample();
+  await target.backup.restore(JSON.stringify(file));
+  assert.deepEqual(await target.everything(), { ...(await source.everything()), budgets: [] });
 });
 
 test('a full phone is not reported as a damaged file', async () => {

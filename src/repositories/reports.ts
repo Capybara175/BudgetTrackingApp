@@ -1,4 +1,4 @@
-import type { Database } from '../db/database.ts';
+import type { SqlExecutor } from '../db/database.ts';
 import type { TransactionFilter } from '../domain/transaction-filter.ts';
 import { whereTransactions } from './filter-sql.ts';
 import { exactTotal } from './helpers.ts';
@@ -28,7 +28,7 @@ export interface ReportsRepository {
   currencies(): Promise<string[]>;
 }
 
-export function createReportsRepository(db: Database): ReportsRepository {
+export function createReportsRepository(db: SqlExecutor): ReportsRepository {
   return {
     async totals(filter) {
       const { where, params } = whereTransactions(filter);

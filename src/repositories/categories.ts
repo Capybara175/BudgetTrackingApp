@@ -16,7 +16,7 @@ export interface CategoriesRepository {
    * Refused while a recurring transaction uses it, since that would keep adding new ones.
    */
   setArchived(id: string, isArchived: boolean): Promise<void>;
-  /** Permanent. Refused for built-in categories and for any that a transaction uses. */
+  /** Permanent. Refused for built-in categories and for any that a transaction or budget uses. */
   delete(id: string): Promise<void>;
 }
 
@@ -70,6 +70,9 @@ export function createCategoriesRepository(
         await assertNotRecurring(tx, id);
         if (await tx.getFirst('SELECT 1 AS used FROM transactions WHERE category_id = ? LIMIT 1', [id])) {
           throw new InUseError('Transactions use this category. Archive it instead');
+        }
+        if (await tx.getFirst('SELECT 1 AS used FROM budget_categories WHERE category_id = ? LIMIT 1', [id])) {
+          throw new InUseError('A budget uses this category. Archive it instead');
         }
         await tx.run('DELETE FROM categories WHERE id = ?', [id]);
       }),

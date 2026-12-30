@@ -161,4 +161,32 @@ export const migrations: readonly Migration[] = [
         CHECK (first_day_of_week BETWEEN 0 AND 6);
     `,
   },
+  {
+    // `category_type` exists for the foreign key, which allows expense categories only.
+    version: 6,
+    sql: `
+      CREATE TABLE budgets (
+        id TEXT PRIMARY KEY NOT NULL,
+        currency_code TEXT NOT NULL CHECK (currency_code GLOB '[A-Z][A-Z][A-Z]'),
+        start_date TEXT NOT NULL CHECK (date(start_date) IS start_date),
+        end_date TEXT NOT NULL CHECK (date(end_date) IS end_date AND end_date >= start_date),
+        limit_minor INTEGER NOT NULL CHECK (limit_minor BETWEEN 1 AND 9007199254740991),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE (currency_code, start_date, end_date)
+      ) STRICT;
+
+      CREATE TABLE budget_categories (
+        budget_id TEXT NOT NULL REFERENCES budgets (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+        category_id TEXT NOT NULL,
+        category_type TEXT NOT NULL CHECK (category_type = 'expense'),
+        limit_minor INTEGER NOT NULL CHECK (limit_minor BETWEEN 1 AND 9007199254740991),
+        PRIMARY KEY (budget_id, category_id),
+        FOREIGN KEY (category_id, category_type) REFERENCES categories (id, type)
+          ON DELETE RESTRICT ON UPDATE RESTRICT
+      ) STRICT;
+
+      CREATE INDEX budget_categories_by_category ON budget_categories (category_id, category_type);
+    `,
+  },
 ];

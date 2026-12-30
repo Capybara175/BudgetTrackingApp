@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, ScrollView, Text, View, type ScrollViewInstance } from 'react-native';
 
-import { formatAmount } from '../domain/money.ts';
-import { goalStatusLabel, percentSaved } from '../domain/savings.ts';
+import { formatAmount, percentOf } from '../domain/money.ts';
+import { goalStatusLabel } from '../domain/savings.ts';
 import type { SavingsEntry } from '../domain/types.ts';
 import { createAccountsRepository, type AccountWithBalance } from '../repositories/accounts.ts';
 import { createSavingsRepository, type GoalInput, type GoalWithProgress } from '../repositories/savings.ts';
@@ -114,7 +114,7 @@ export function SavingsScreen({ db, revision }: ScreenProps) {
         </Text>
         <Text>
           {formatAmount(savedMinor, currencyCode)} of {formatAmount(targetMinor, currencyCode)} {currencyCode} ·{' '}
-          {percentSaved(savedMinor, targetMinor)}%
+          {percentOf(savedMinor, targetMinor)}%
           {boxCount === null ? '' : ` · ${item.filledBoxes.length} of ${boxCount} boxes`}
         </Text>
         {item.targetDate ? <Text>Target date: {item.targetDate}</Text> : null}

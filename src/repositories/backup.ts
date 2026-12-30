@@ -70,6 +70,8 @@ export const BACKUP_COLUMNS = {
     'created_at',
     'updated_at',
   ],
+  budgets: ['id', 'currency_code', 'start_date', 'end_date', 'limit_minor', 'created_at', 'updated_at'],
+  budget_categories: ['budget_id', 'category_id', 'category_type', 'limit_minor'],
   settings: ['id', 'preferred_currency_code', 'month_start_day', 'first_day_of_week'],
 } as const;
 
@@ -78,7 +80,7 @@ const TABLES = Object.keys(BACKUP_COLUMNS) as Table[];
 type Row = Record<string, SqlValue>;
 
 const FORMAT = 'budget-tracker-backup';
-const VERSION = 3;
+const VERSION = 4;
 
 interface Backup {
   createdAt: string;
@@ -92,6 +94,7 @@ export interface BackupPreview {
   categories: number;
   recurring: number;
   goals: number;
+  budgets: number;
   /** Transactions now in the app, which restoring would remove. */
   replacedTransactions: number;
 }
@@ -129,6 +132,7 @@ export function createBackupRepository(db: Database, now: () => Date = () => new
         categories: tables.categories.length,
         recurring: tables.recurring_transactions.length,
         goals: tables.savings_goals.length,
+        budgets: tables.budgets.length,
         replacedTransactions: current?.count ?? 0,
       };
     },
@@ -213,6 +217,8 @@ function readBackup(text: string): Backup {
       recurring_transactions: rowsOf('recurring_transactions'),
       savings_goals: rowsOf('savings_goals'),
       savings_entries: rowsOf('savings_entries'),
+      budgets: rowsOf('budgets'),
+      budget_categories: rowsOf('budget_categories'),
       settings: rowsOf('settings'),
     },
   };
@@ -229,6 +235,7 @@ function upgrade(tables: Record<string, unknown>, version: number): Record<strin
       isObject(row) ? { ...row, month_start_day: 1, first_day_of_week: 1 } : row,
     );
   }
+  if (version < 4) Object.assign(upgraded, { budgets: [], budget_categories: [] });
   return upgraded;
 }
 
@@ -250,6 +257,7 @@ function checkBeyondSchema(tables: Backup['tables']): void {
       ...tables.transactions,
       ...tables.recurring_transactions,
       ...tables.savings_goals,
+      ...tables.budgets,
     ].map((row) => row.currency_code),
     ...tables.settings.map((row) => row.preferred_currency_code).filter((code) => code !== null),
   ];
@@ -262,6 +270,17 @@ function checkBeyondSchema(tables: Backup['tables']): void {
   if (!isUnique(tables.savings_goals.map((row) => nameKey(String(row.name))))) throw damaged();
   if (tables.settings.length !== 1) throw damaged();
   checkSavings(tables);
+  checkBudgets(tables);
+}
+
+function checkBudgets(tables: Backup['tables']): void {
+  const left = new Map(tables.budgets.map(({ id, limit_minor }) => [id, limit_minor]));
+  for (const { budget_id, limit_minor } of tables.budget_categories) {
+    const available = left.get(budget_id ?? null);
+    // Subtracting keeps the numbers small enough to be exact.
+    if (typeof available !== 'number' || typeof limit_minor !== 'number' || limit_minor > available) throw damaged();
+    left.set(budget_id ?? null, available - limit_minor);
+  }
 }
 
 function checkSavings(tables: Backup['tables']): void {

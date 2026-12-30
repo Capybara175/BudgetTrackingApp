@@ -51,3 +51,7 @@ export function formatAmount(minor: number, currencyCode: string): string {
   if (digits === 0) return sign + text;
   return `${sign}${text.slice(0, -digits)}.${text.slice(-digits)}`;
 }
+
+/** Rounded down, so that 100 always means that the whole is reached. Can be more than 100. */
+export const percentOf = (partMinor: number, wholeMinor: number) =>
+  Number((BigInt(partMinor) * 100n) / BigInt(wholeMinor));

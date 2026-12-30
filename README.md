@@ -3,7 +3,7 @@
 Offline personal finance app: Expo SDK 58, React Native, TypeScript, SQLite on the device.
 
 **Status:** Transactions, categories, accounts, filters, totals, balances, recurring transactions, savings
-goals, CSV import and export, and full backup and restore, on deliberately plain screens.
+goals, budgets, CSV import and export, and full backup and restore, on deliberately plain screens.
 
 ## Run it
 
@@ -87,6 +87,20 @@ Local imports include the `.ts` extension so that Node can run the same files as
 - The start date can be at most a year ago, so that a mistyped year cannot add years of transactions.
 - They cannot be edited. To change one, delete it and add a new one; what it already added stays.
 
+## Budgets
+
+- A budget has one currency, a first and last day, an overall limit and optional limits per expense category. The
+  category limits cannot add up to more than the overall limit.
+- It counts every expense in that period and currency: from all accounts and from none, including future-dated ones.
+  Income and savings never count.
+- Spending is always calculated from the transactions, never stored, so editing, moving or deleting one shows up at once.
+- There is one budget per period and currency. Different periods may overlap, such as a week within a month.
+- A budget keeps its dates when the month start day changes. Its currency never changes.
+- Each period has its own budget. Copying takes the limits of the latest earlier budget of about the same length, without
+  archived categories.
+- A category in a budget can be archived, and its spending still counts, but it cannot be deleted.
+- Deleting a budget keeps its transactions.
+
 ## Savings goals
 
 - Saving sets money aside inside an account. It never adds a transaction, so income, expenses and balances do not
@@ -116,7 +130,7 @@ Local imports include the `.ts` extension so that Node can run the same files as
 - Missing categories and accounts are created. New accounts get the type "other" and a zero opening balance.
 - Text that a spreadsheet would run as a formula is exported with a leading apostrophe, which import removes.
 - **It is not a full backup** (see below): it leaves out opening balances, account types, archived states, recurring
-  transactions, savings goals and settings.
+  transactions, savings goals, budgets and settings.
 
 ## Backup and restore
 

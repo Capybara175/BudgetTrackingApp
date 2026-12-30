@@ -21,7 +21,7 @@ test('a new database is migrated to the latest version with foreign keys on', as
     "SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name",
   );
   assert.deepEqual(tables.map((t) => t.name), [
-    'accounts', 'categories', 'recurring_transactions', 'savings_entries', 'savings_goals', 'settings',
+    'accounts', 'budget_categories', 'budgets', 'categories', 'recurring_transactions', 'savings_entries', 'savings_goals', 'settings',
     'transactions',
   ]);
 });

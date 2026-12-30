@@ -6,7 +6,8 @@ import { initializeDatabase } from '../src/db/initialize.ts';
 import { migrate } from '../src/db/migrate.ts';
 import { migrations } from '../src/db/migrations.ts';
 import { ValidationError } from '../src/domain/errors.ts';
-import { boxTarget, goalStatusLabel, percentSaved } from '../src/domain/savings.ts';
+import { percentOf } from '../src/domain/money.ts';
+import { boxTarget, goalStatusLabel } from '../src/domain/savings.ts';
 import { createAccountsRepository } from '../src/repositories/accounts.ts';
 import { createReportsRepository } from '../src/repositories/reports.ts';
 import { createSavingsRepository, type EntryInput, type GoalInput } from '../src/repositories/savings.ts';
@@ -59,10 +60,10 @@ test('24 boxes from 100 make 30,000 and from 50 make 15,000', () => {
 });
 
 test('the percentage is rounded down, so 100 means that the target is reached', () => {
-  assert.equal(percentSaved(29, 100), 29); // 28.999... with floating-point arithmetic
-  assert.equal(percentSaved(999_999, 1_000_000), 99);
-  assert.equal(percentSaved(1_500, 1_000), 150);
-  assert.equal(percentSaved(Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER), 100);
+  assert.equal(percentOf(29, 100), 29); // 28.999... with floating-point arithmetic
+  assert.equal(percentOf(999_999, 1_000_000), 99);
+  assert.equal(percentOf(1_500, 1_000), 150);
+  assert.equal(percentOf(Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER), 100);
 });
 
 test('a goal at its target is shown as reached until it is completed', () => {
