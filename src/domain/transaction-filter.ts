@@ -11,6 +11,7 @@ export interface TransactionFilter {
   type?: TransactionType;
   categoryId?: string;
   accountId?: string;
+  currencyCode?: string;
 }
 
 export function assertValidFilter({ from, to }: TransactionFilter): void {

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, ScrollView, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 
+import { combineBalances } from '../domain/balances.ts';
 import { isSupportedCurrency } from '../domain/currency.ts';
 import { formatAmount, parseBalance } from '../domain/money.ts';
 import { ACCOUNT_TYPES, type AccountType } from '../domain/types.ts';
@@ -134,6 +135,22 @@ export function AccountsScreen({ db, revision }: ScreenProps) {
       ) : null}
       <Button title={editing ? 'Save account' : 'Add account'} onPress={() => void save()} />
       {editing ? <Button title="Cancel" onPress={reset} /> : null}
+
+      {accounts.length > 0 ? <Text style={styles.heading}>Combined balance</Text> : null}
+      {combineBalances(accounts).map(({ currencyCode, totals }) => (
+        <View key={currencyCode}>
+          <Text style={styles.strong}>
+            {totals ? `${formatAmount(totals.balanceMinor, currencyCode)} ${currencyCode}` : `${currencyCode}: too large to show`}
+          </Text>
+          {totals && totals.setAsideMinor !== 0 ? (
+            <Text>
+              Set aside: {formatAmount(totals.setAsideMinor, currencyCode)} · Available:{' '}
+              {formatAmount(totals.availableMinor, currencyCode)}
+            </Text>
+          ) : null}
+        </View>
+      ))}
+      {accounts.some((account) => account.isArchived) ? <Text>Archived accounts are not included.</Text> : null}
 
       {accounts.map((account) => (
         <View key={account.id} style={styles.item}>

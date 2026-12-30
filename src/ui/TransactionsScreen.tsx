@@ -3,6 +3,7 @@ import { Button, ScrollView, Text, View, type ScrollViewInstance } from 'react-n
 
 import { toIsoDate } from '../domain/date.ts';
 import { formatAmount } from '../domain/money.ts';
+import type { PeriodRules } from '../domain/period.ts';
 import type { TransactionFilter } from '../domain/transaction-filter.ts';
 import type { Account, Category, Transaction } from '../domain/types.ts';
 import { createAccountsRepository } from '../repositories/accounts.ts';
@@ -37,6 +38,8 @@ export function TransactionsScreen({ db, revision }: ScreenProps) {
   const [results, setResults] = useState<Results>({ transactions: [], summary: null, problem: '' });
   const [categories, setCategories] = useState<Category[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
+  const [currencies, setCurrencies] = useState<string[]>([]);
+  const [periodRules, setPeriodRules] = useState<PeriodRules | null>(null);
   const [form, setForm] = useState(() => emptyFields(''));
   const [preferredCurrency, setPreferredCurrency] = useState('');
   const [editing, setEditing] = useState<Transaction | null>(null);
@@ -66,6 +69,21 @@ export function TransactionsScreen({ db, revision }: ScreenProps) {
 
   useEffect(() => {
     let active = true;
+    repositories.reports.currencies().then(
+      (codes) => {
+        if (active) setCurrencies(codes);
+      },
+      (error: unknown) => {
+        if (active) setProblem(messageOf(error));
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [repositories, revision, writes]);
+
+  useEffect(() => {
+    let active = true;
     Promise.all([
       repositories.categories.list(),
       repositories.accounts.list(),
@@ -75,6 +93,7 @@ export function TransactionsScreen({ db, revision }: ScreenProps) {
         if (!active) return;
         setCategories(allCategories);
         setAccounts(allAccounts);
+        setPeriodRules(settings);
         const preferred = settings.preferredCurrencyCode ?? '';
         setPreferredCurrency(preferred);
         setForm((current) => ({ ...current, currencyCode: current.currencyCode || preferred }));
@@ -178,7 +197,14 @@ export function TransactionsScreen({ db, revision }: ScreenProps) {
       <Button title={editing ? 'Save changes' : 'Add transaction'} onPress={() => void save()} />
       {editing ? <Button title="Cancel" onPress={stopEditing} /> : null}
 
-      <TransactionFilters filter={filter} categories={categories} accounts={accounts} onChange={setFilter} />
+      <TransactionFilters
+        filter={filter}
+        categories={categories}
+        accounts={accounts}
+        currencies={currencies}
+        periodRules={periodRules}
+        onChange={setFilter}
+      />
       {results.problem ? (
         <Text style={styles.problem} accessibilityRole="alert">
           {results.problem}

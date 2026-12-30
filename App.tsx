@@ -8,6 +8,7 @@ import { createRecurringRepository } from './src/repositories/recurring.ts';
 import { AccountsScreen } from './src/ui/AccountsScreen.tsx';
 import { CategoriesScreen } from './src/ui/CategoriesScreen.tsx';
 import { DataScreen } from './src/ui/DataScreen.tsx';
+import { PreferencesScreen } from './src/ui/PreferencesScreen.tsx';
 import { RecurringScreen } from './src/ui/RecurringScreen.tsx';
 import { SavingsScreen } from './src/ui/SavingsScreen.tsx';
 import { messageOf } from './src/ui/shared.tsx';
@@ -21,6 +22,7 @@ const SCREENS = {
   Savings: SavingsScreen,
   Recurring: RecurringScreen,
   Data: DataScreen,
+  Preferences: PreferencesScreen,
 };
 type ScreenName = keyof typeof SCREENS;
 const SCREEN_NAMES = Object.keys(SCREENS) as ScreenName[];

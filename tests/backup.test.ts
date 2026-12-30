@@ -54,6 +54,7 @@ async function setupSample() {
   await app.savings.addEntry(goal.id, { type: 'withdrawal', amountMinor: 50, entryDate: '2026-01-15', note: null });
   await app.savings.setStatus(goal.id, 'paused');
   await app.settings.setPreferredCurrency('PHP');
+  await app.settings.setPeriodRules({ monthStartDay: 15, firstDayOfWeek: 0 });
   return app;
 }
 
@@ -138,6 +139,9 @@ const damage: [string, (file: BackupFile) => void, RegExp][] = [
   }, /damaged/],
   ['a box outside the challenge', (f) => { f.tables.savings_entries![0]!.box_number = 4; }, /damaged/],
   ['a box with the wrong amount', (f) => { f.tables.savings_entries![0]!.amount_minor = 299; }, /damaged/],
+  ['an impossible month start', (f) => { f.tables.settings![0]!.month_start_day = 32; }, /damaged/],
+  ['a missing setting', (f) => { delete f.tables.settings![0]!.first_day_of_week; }, /damaged/],
+  ['an impossible version', (f) => { f.version = 0; }, /damaged/],
   ['missing settings', (f) => { f.tables.settings = []; }, /damaged/],
 ];
 for (const [name, change, error] of damage) {
@@ -152,10 +156,17 @@ for (const [name, change, error] of damage) {
   });
 }
 
+const DEFAULT_RULES = { monthStartDay: 1, firstDayOfWeek: 1 };
+function removePeriodSettings(file: BackupFile) {
+  delete file.tables.settings![0]!.month_start_day;
+  delete file.tables.settings![0]!.first_day_of_week;
+}
+
 test('a version 1 backup, made before savings existed, still restores', async () => {
   const source = await setupSample();
   const { goals: _g, entries: _e, ...expected } = await source.everything();
   const file = JSON.parse(await source.backup.create()) as BackupFile;
+  removePeriodSettings(file);
   file.version = 1;
   delete file.tables.savings_goals;
   delete file.tables.savings_entries;
@@ -167,7 +178,18 @@ test('a version 1 backup, made before savings existed, still restores', async ()
   const balances = expected.accounts.map((account) => ({
     ...account, setAsideMinor: 0, availableMinor: account.balanceMinor,
   }));
-  assert.deepEqual(restored, { ...expected, accounts: balances });
+  assert.deepEqual(restored, { ...expected, accounts: balances, settings: { ...expected.settings, ...DEFAULT_RULES } });
+});
+
+test('a version 2 backup, made before period settings existed, still restores', async () => {
+  const source = await setupSample();
+  const expected = await source.everything();
+  const file = JSON.parse(await source.backup.create()) as BackupFile;
+  removePeriodSettings(file);
+  file.version = 2;
+  const target = await setupSample();
+  await target.backup.restore(JSON.stringify(file));
+  assert.deepEqual(await target.everything(), { ...expected, settings: { ...expected.settings, ...DEFAULT_RULES } });
 });
 
 test('a full phone is not reported as a damaged file', async () => {

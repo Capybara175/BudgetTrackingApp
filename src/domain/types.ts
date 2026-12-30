@@ -101,4 +101,8 @@ export interface SavingsEntry {
 export interface Settings {
   /** Null until the user chooses one. */
   preferredCurrencyCode: string | null;
+  /** 1 to 31. A shorter month starts on its last day. */
+  monthStartDay: number;
+  /** 0 is Sunday and 6 is Saturday, as in JavaScript's `getDay`. */
+  firstDayOfWeek: number;
 }

@@ -152,4 +152,13 @@ export const migrations: readonly Migration[] = [
       ) STRICT;
     `,
   },
+  {
+    version: 5,
+    sql: `
+      ALTER TABLE settings ADD COLUMN month_start_day INTEGER NOT NULL DEFAULT 1
+        CHECK (month_start_day BETWEEN 1 AND 31);
+      ALTER TABLE settings ADD COLUMN first_day_of_week INTEGER NOT NULL DEFAULT 1
+        CHECK (first_day_of_week BETWEEN 0 AND 6);
+    `,
+  },
 ];

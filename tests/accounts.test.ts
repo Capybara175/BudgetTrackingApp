@@ -3,6 +3,7 @@ import { test } from 'node:test';
 
 import { initializeDatabase } from '../src/db/initialize.ts';
 import { ValidationError } from '../src/domain/errors.ts';
+import { combineBalances } from '../src/domain/balances.ts';
 import { createAccountsRepository, type AccountInput } from '../src/repositories/accounts.ts';
 import { createTransactionsRepository } from '../src/repositories/transactions.ts';
 import { openNodeConnection } from './support/node-sqlite.ts';
@@ -51,6 +52,45 @@ test('the balance adds income and subtracts expenses of that account only', asyn
   await add('expense', 999, null);
   assert.equal((await get(card.id))?.balanceMinor, 3_950);
   assert.equal((await get(cash.id))?.balanceMinor, 100);
+});
+
+test('the combined balance adds open accounts of each currency and never mixes currencies', async () => {
+  const { accounts, add } = await setup();
+  const card = await accounts.create(CARD);
+  await accounts.create({ ...CARD, name: 'Cash', openingBalanceMinor: 8_000 });
+  await accounts.create({ ...CARD, name: 'Dollars', currencyCode: 'USD', openingBalanceMinor: 300 });
+  const old = await accounts.create({ ...CARD, name: 'Old', openingBalanceMinor: 999 });
+  await accounts.setArchived(old.id, true);
+  await add('income', 1_000, card.id);
+  assert.deepEqual(combineBalances(await accounts.list()), [
+    { currencyCode: 'PHP', totals: { balanceMinor: 4_000, setAsideMinor: 0, availableMinor: 4_000 } },
+    { currencyCode: 'USD', totals: { balanceMinor: 300, setAsideMinor: 0, availableMinor: 300 } },
+  ]);
+});
+
+test('the combined balance includes what is set aside', () => {
+  const account = { currencyCode: 'PHP', isArchived: false };
+  assert.deepEqual(
+    combineBalances([
+      { ...account, balanceMinor: 100, setAsideMinor: 30, availableMinor: 70 },
+      { ...account, balanceMinor: 10, setAsideMinor: 20, availableMinor: -10 },
+    ]),
+    [{ currencyCode: 'PHP', totals: { balanceMinor: 110, setAsideMinor: 50, availableMinor: 60 } }],
+  );
+});
+
+test('a combined balance too large to be exact is left out instead of rounded', () => {
+  const huge = {
+    currencyCode: 'PHP', isArchived: false, balanceMinor: Number.MAX_SAFE_INTEGER, setAsideMinor: 0,
+    availableMinor: Number.MAX_SAFE_INTEGER,
+  };
+  assert.deepEqual(combineBalances([huge, { ...huge, balanceMinor: 1, availableMinor: 1 }]), [
+    { currencyCode: 'PHP', totals: null },
+  ]);
+  // The sum fits even though a step on the way to it does not.
+  const back = { ...huge, balanceMinor: -5, availableMinor: -5 };
+  assert.equal(combineBalances([huge, { ...huge, balanceMinor: 1, availableMinor: 1 }, back])[0]?.totals?.balanceMinor,
+    Number.MAX_SAFE_INTEGER - 4);
 });
 
 test('accounts are listed by name with archived ones last', async () => {

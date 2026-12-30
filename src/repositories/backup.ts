@@ -70,7 +70,7 @@ export const BACKUP_COLUMNS = {
     'created_at',
     'updated_at',
   ],
-  settings: ['id', 'preferred_currency_code'],
+  settings: ['id', 'preferred_currency_code', 'month_start_day', 'first_day_of_week'],
 } as const;
 
 type Table = keyof typeof BACKUP_COLUMNS;
@@ -78,8 +78,7 @@ const TABLES = Object.keys(BACKUP_COLUMNS) as Table[];
 type Row = Record<string, SqlValue>;
 
 const FORMAT = 'budget-tracker-backup';
-/** Version 1 had no savings tables. */
-const VERSION = 2;
+const VERSION = 3;
 
 interface Backup {
   createdAt: string;
@@ -194,10 +193,12 @@ function readBackup(text: string): Backup {
   if (typeof file.version === 'number' && file.version > VERSION) {
     throw refuse('This backup was made by a newer version of the app. Update the app first');
   }
-  const { createdAt, tables, version } = file;
-  if ((version !== 1 && version !== VERSION) || typeof createdAt !== 'string' || !isObject(tables)) throw damaged();
+  const { createdAt, version } = file;
+  const isKnown = typeof version === 'number' && Number.isInteger(version) && version >= 1;
+  if (!isKnown || typeof createdAt !== 'string' || !isObject(file.tables)) throw damaged();
   if (Number.isNaN(Date.parse(createdAt))) throw damaged();
 
+  const tables = upgrade(file.tables, version);
   const rowsOf = (table: Table): Row[] => {
     const rows = tables[table];
     if (!Array.isArray(rows) || !rows.every((row) => isRow(row, table))) throw damaged();
@@ -210,13 +211,25 @@ function readBackup(text: string): Backup {
       accounts: rowsOf('accounts'),
       transactions: rowsOf('transactions'),
       recurring_transactions: rowsOf('recurring_transactions'),
-      savings_goals: version === 1 ? [] : rowsOf('savings_goals'),
-      savings_entries: version === 1 ? [] : rowsOf('savings_entries'),
+      savings_goals: rowsOf('savings_goals'),
+      savings_entries: rowsOf('savings_entries'),
       settings: rowsOf('settings'),
     },
   };
   checkBeyondSchema(backup.tables);
   return backup;
+}
+
+/** Fills in what did not exist yet when an older version of the app made the file. */
+function upgrade(tables: Record<string, unknown>, version: number): Record<string, unknown> {
+  const upgraded = { ...tables };
+  if (version < 2) Object.assign(upgraded, { savings_goals: [], savings_entries: [] });
+  if (version < 3 && Array.isArray(tables.settings)) {
+    upgraded.settings = tables.settings.map((row: unknown) =>
+      isObject(row) ? { ...row, month_start_day: 1, first_day_of_week: 1 } : row,
+    );
+  }
+  return upgraded;
 }
 
 function isRow(row: unknown, table: Table): row is Row {

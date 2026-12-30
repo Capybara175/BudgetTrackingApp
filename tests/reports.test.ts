@@ -75,6 +75,20 @@ test('totals respect the other filters', async () => {
   ]);
 });
 
+test('the list, totals and spending can be limited to one currency', async () => {
+  const { reports, transactions } = await setupSample();
+  const filter = { currencyCode: 'USD' };
+  assert.deepEqual((await transactions.list(filter)).map((t) => t.note), ['usd']);
+  assert.deepEqual(await reports.totals(filter), [{ currencyCode: 'USD', incomeMinor: 0, expenseMinor: 300, netMinor: -300 }]);
+  assert.deepEqual((await reports.spendingByCategory(filter)).map((s) => [s.currencyCode, s.totalMinor]), [['USD', 300]]);
+});
+
+test('the currencies in use are listed once each', async () => {
+  const { reports } = await setupSample();
+  assert.deepEqual(await reports.currencies(), ['PHP', 'USD']);
+  assert.deepEqual(await (await setup()).reports.currencies(), []);
+});
+
 test('spending is grouped by currency and category, largest first, without income', async () => {
   const { reports } = await setupSample();
   assert.deepEqual(await reports.spendingByCategory({ from: '2026-01-01' }), [

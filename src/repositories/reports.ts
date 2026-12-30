@@ -24,6 +24,8 @@ export interface ReportsRepository {
   totals(filter: TransactionFilter): Promise<CurrencyTotals[]>;
   /** Expenses only. By currency code, then largest total first. */
   spendingByCategory(filter: TransactionFilter): Promise<CategorySpending[]>;
+  /** Codes of all currencies that any transaction uses, in order. */
+  currencies(): Promise<string[]>;
 }
 
 export function createReportsRepository(db: Database): ReportsRepository {
@@ -57,6 +59,13 @@ export function createReportsRepository(db: Database): ReportsRepository {
         params,
       );
       return rows.map(({ total, ...row }) => ({ ...row, totalMinor: exactTotal(total) }));
+    },
+
+    async currencies() {
+      const rows = await db.getAll<{ code: string }>(
+        'SELECT DISTINCT currency_code AS code FROM transactions ORDER BY currency_code',
+      );
+      return rows.map(({ code }) => code);
     },
   };
 }

@@ -1,6 +1,7 @@
 import { Button, Text, TextInput, View } from 'react-native';
 
-import { monthRange } from '../domain/date.ts';
+import { toIsoDate } from '../domain/date.ts';
+import { periodContaining, type PeriodKind, type PeriodRules } from '../domain/period.ts';
 import type { TransactionFilter } from '../domain/transaction-filter.ts';
 import type { Account, Category } from '../domain/types.ts';
 import { labelOf, Options, styles } from './shared.tsx';
@@ -10,19 +11,37 @@ interface Props {
   /** Including archived ones, so that past transactions can still be found. */
   categories: Category[];
   accounts: Account[];
+  /** Codes of the currencies that transactions use. */
+  currencies: string[];
+  /** Null until loaded. */
+  periodRules: PeriodRules | null;
   onChange(filter: TransactionFilter): void;
 }
 
-export function TransactionFilters({ filter, categories, accounts, onChange }: Props) {
+export function TransactionFilters({ filter, categories, accounts, currencies, periodRules, onChange }: Props) {
   const change = (fields: Partial<TransactionFilter>) => onChange({ ...filter, ...fields });
   const typed = (text: string) => text.trim() || undefined;
+
+  const periodButton = (title: string, kind: PeriodKind, offset = 0) => (
+    <Button
+      title={title}
+      disabled={periodRules === null}
+      onPress={() => {
+        if (periodRules) change(periodContaining(toIsoDate(new Date()), kind, periodRules, offset));
+      }}
+    />
+  );
+
+  // The chosen one stays visible even if its last transaction has just been deleted.
+  const currencyOptions = [...new Set([...currencies, ...(filter.currencyCode ? [filter.currencyCode] : [])])].sort();
 
   return (
     <>
       <Text style={styles.heading}>Filters</Text>
       <View style={styles.row}>
-        <Button title="This month" onPress={() => change(monthRange(new Date()))} />
-        <Button title="Last month" onPress={() => change(monthRange(new Date(), -1))} />
+        {periodButton('This week', 'week')}
+        {periodButton('This month', 'month')}
+        {periodButton('Last month', 'month', -1)}
         <Button title="All dates" onPress={() => change({ from: undefined, to: undefined })} />
       </View>
       <View style={styles.row}>
@@ -70,7 +89,26 @@ export function TransactionFilters({ filter, categories, accounts, onChange }: P
             ...accounts.map((account) => ({ value: account.id, label: labelOf(account) })),
           ]}
           selected={filter.accountId}
-          onSelect={(accountId) => change({ accountId })}
+          onSelect={(accountId) => {
+            const account = accounts.find(({ id }) => id === accountId);
+            // An account has one currency, so another one would leave a filter that matches nothing.
+            const isOther = account && filter.currencyCode && account.currencyCode !== filter.currencyCode;
+            change({ accountId, ...(isOther && { currencyCode: undefined }) });
+          }}
+        />
+      ) : null}
+      {currencyOptions.length > 1 || filter.currencyCode ? (
+        <Options
+          options={[
+            { value: undefined, label: 'any currency' },
+            ...currencyOptions.map((code) => ({ value: code, label: code })),
+          ]}
+          selected={filter.currencyCode}
+          onSelect={(currencyCode) => {
+            const account = accounts.find(({ id }) => id === filter.accountId);
+            const isOther = account && currencyCode && account.currencyCode !== currencyCode;
+            change({ currencyCode, ...(isOther && { accountId: undefined }) });
+          }}
         />
       ) : null}
     </>

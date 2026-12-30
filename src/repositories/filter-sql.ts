@@ -13,6 +13,7 @@ export function whereTransactions(filter: TransactionFilter): { where: string; p
     ['transactions.type = ?', filter.type],
     ['transactions.category_id = ?', filter.categoryId],
     ['transactions.account_id = ?', filter.accountId],
+    ['transactions.currency_code = ?', filter.currencyCode],
   ];
   const sql: string[] = ['1 = 1'];
   const params: SqlValue[] = [];

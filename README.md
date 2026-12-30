@@ -57,11 +57,20 @@ Local imports include the `.ts` extension so that Node can run the same files as
   items count.
 - An account's balance is its opening balance plus income minus expenses, including future-dated ones.
   The opening balance may be negative, and it is not counted as income in the totals.
+- The combined balance is one total per currency. Archived accounts are left out.
 
 ## Dates
 
 - A transaction date is a calendar day (`YYYY-MM-DD`) with no time zone, so travelling never moves it.
   Future dates are allowed. `createdAt` and `updatedAt` are UTC timestamps.
+
+## Periods
+
+- Weeks, months, quarters and years all come from `src/domain/period.ts`, so that every screen agrees.
+- The user chooses the first day of the week, and the day from 1 to 31 on which the month starts. A month that is too
+  short for that day starts on its last day: from the 30th, a period runs from 28 February to 29 March.
+- Quarters and years consist of whole months, so they start on the same day. A month belongs to the year in which it
+  starts.
 
 ## Filters
 
