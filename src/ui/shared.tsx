@@ -1,4 +1,4 @@
-import { Alert, Button, StyleSheet, View } from 'react-native';
+import { Alert, Button, StyleSheet, Text, View } from 'react-native';
 
 import type { Database } from '../db/database.ts';
 import type { TransactionFilter } from '../domain/transaction-filter.ts';
@@ -56,6 +56,21 @@ export function Options<Value extends string | null | undefined>({ options, sele
   );
 }
 
+const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+
+/** Heads the columns of a calendar. */
+export function WeekdayNames({ firstDayOfWeek }: { firstDayOfWeek: number }) {
+  return (
+    <View style={styles.gridRow}>
+      {[...WEEKDAYS.slice(firstDayOfWeek), ...WEEKDAYS.slice(0, firstDayOfWeek)].map((name) => (
+        <Text key={name} style={styles.gridText}>
+          {name}
+        </Text>
+      ))}
+    </View>
+  );
+}
+
 export const styles = StyleSheet.create({
   screen: { padding: 20, paddingBottom: 60, gap: 10 },
   heading: { fontSize: 18, fontWeight: '600', marginTop: 10 },
@@ -65,6 +80,7 @@ export const styles = StyleSheet.create({
   problem: { color: '#b00020' },
   item: { borderTopWidth: 1, borderColor: '#ccc', paddingTop: 10, gap: 4 },
   strong: { fontWeight: '600' },
+  small: { fontSize: 11 },
   placeholder: { color: '#777' },
   /** Cells of equal width: give each one `grow` or `gridText`. */
   gridRow: { flexDirection: 'row', alignItems: 'center' },

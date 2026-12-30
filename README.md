@@ -2,7 +2,7 @@
 
 Offline personal finance app: Expo SDK 58, React Native, TypeScript, SQLite on the device.
 
-**Status:** Transactions, categories, accounts, filters, search, sorting, a summary, balances, recurring transactions, savings
+**Status:** Transactions, categories, accounts, filters, search, sorting, a summary, analytics, balances, recurring transactions, savings
 goals, budgets, CSV import and export, full backup and restore, and erasing all data, on deliberately plain screens.
 
 ## Run it
@@ -74,7 +74,7 @@ Local imports include the `.ts` extension so that Node can run the same files as
 
 ## Screens
 
-- Five sections: Activity, Summary, Budget, Analytics (not built yet) and Accounts. Settings is separate.
+- Five sections: Activity, Summary, Budget, Analytics and Accounts. Settings is separate.
 - Recurring opens from Activity, Savings from Accounts, and Categories, Preferences and Data from Settings. The lists are
   in `App.tsx`. Only the open page is mounted, so each one reads fresh data when it is opened.
 
@@ -85,6 +85,17 @@ Local imports include the `.ts` extension so that Node can run the same files as
 - The ring shows expenses by category. The five largest have a color, and all others share a gray part. The list below it
   has every category with its exact amount.
 - Percentages are whole numbers that add up to 100. A category that would show 0 shows "<1".
+
+## Analytics
+
+- Shows a week, month, quarter or year, with a bar and a calendar entry for each day. A year has a bar for each of its
+  months instead, and each month can be opened.
+- Daily amounts use the same WHERE clause and sums as the totals, so they always add up to them. Days without
+  transactions show zero; a period without any shows only a message. Activity shows the same
+  daily bars when both dates are set and cover at most 92 days.
+- "Income left" is income minus expenses, or that as a percentage of income. The percentage is rounded down, can be
+  negative, and shows "–" without income.
+- On Summary and Analytics, changing the kind of period keeps the same date in view (`src/ui/PeriodPicker.tsx`).
 
 ## Filters
 

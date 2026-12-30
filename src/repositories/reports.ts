@@ -1,4 +1,5 @@
 import type { SqlExecutor } from '../db/database.ts';
+import type { DayAmounts } from '../domain/analytics.ts';
 import type { TransactionFilter } from '../domain/transaction-filter.ts';
 import { whereTransactions } from './filter-sql.ts';
 import { exactTotal } from './helpers.ts';
@@ -18,24 +19,33 @@ export interface CategorySpending {
   totalMinor: number;
 }
 
+export interface CurrencyDay extends DayAmounts {
+  currencyCode: string;
+}
+
 /** All figures are per currency. Nothing here adds or converts between currencies. */
 export interface ReportsRepository {
   /** One entry per currency that has matching transactions, by currency code. */
   totals(filter: TransactionFilter): Promise<CurrencyTotals[]>;
   /** Expenses only. By currency code, then largest total first. */
   spendingByCategory(filter: TransactionFilter): Promise<CategorySpending[]>;
+  /** Only days that have matching transactions. By currency code, then by date. */
+  daily(filter: TransactionFilter): Promise<CurrencyDay[]>;
   /** Codes of all currencies that any transaction uses, in order. */
   currencies(): Promise<string[]>;
 }
+
+/** Shared, so that daily amounts always add up to the totals. */
+const INCOME_AND_EXPENSE = `
+  CAST(SUM(CASE WHEN type = 'income' THEN amount_minor ELSE 0 END) AS TEXT) AS income,
+  CAST(SUM(CASE WHEN type = 'expense' THEN amount_minor ELSE 0 END) AS TEXT) AS expense`;
 
 export function createReportsRepository(db: SqlExecutor): ReportsRepository {
   return {
     async totals(filter) {
       const { where, params } = await whereTransactions(db, filter);
       const rows = await db.getAll<{ currencyCode: string; income: string; expense: string }>(
-        `SELECT currency_code AS currencyCode,
-                CAST(SUM(CASE WHEN type = 'income' THEN amount_minor ELSE 0 END) AS TEXT) AS income,
-                CAST(SUM(CASE WHEN type = 'expense' THEN amount_minor ELSE 0 END) AS TEXT) AS expense
+        `SELECT currency_code AS currencyCode, ${INCOME_AND_EXPENSE}
          FROM transactions ${where}
          GROUP BY currency_code ORDER BY currency_code`,
         params,
@@ -59,6 +69,22 @@ export function createReportsRepository(db: SqlExecutor): ReportsRepository {
         params,
       );
       return rows.map(({ total, ...row }) => ({ ...row, totalMinor: exactTotal(total) }));
+    },
+
+    async daily(filter) {
+      const { where, params } = await whereTransactions(db, filter);
+      const rows = await db.getAll<{ currencyCode: string; date: string; income: string; expense: string }>(
+        `SELECT currency_code AS currencyCode, transaction_date AS date, ${INCOME_AND_EXPENSE}
+         FROM transactions ${where}
+         GROUP BY currency_code, transaction_date ORDER BY currency_code, transaction_date`,
+        params,
+      );
+      return rows.map(({ currencyCode, date, income, expense }) => ({
+        currencyCode,
+        date,
+        incomeMinor: exactTotal(income),
+        expenseMinor: exactTotal(expense),
+      }));
     },
 
     async currencies() {

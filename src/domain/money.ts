@@ -55,3 +55,14 @@ export function formatAmount(minor: number, currencyCode: string): string {
 /** Rounded down, so that 100 always means that the whole is reached. Can be more than 100. */
 export const percentOf = (partMinor: number, wholeMinor: number) =>
   Number((BigInt(partMinor) * 100n) / BigInt(wholeMinor));
+
+/**
+ * What is left of the income after expenses, as a whole percentage. Negative when more was spent, and
+ * null without income. Rounded down, so that 0 never hides spending too much.
+ */
+export function incomeLeftPercent(incomeMinor: number, expenseMinor: number): number | null {
+  if (incomeMinor === 0) return null;
+  const left = (BigInt(incomeMinor) - BigInt(expenseMinor)) * 100n;
+  const percent = left / BigInt(incomeMinor);
+  return Number(left < 0n && left % BigInt(incomeMinor) !== 0n ? percent - 1n : percent);
+}

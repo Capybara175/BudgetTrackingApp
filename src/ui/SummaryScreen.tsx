@@ -1,15 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AppState, Button, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 
-import { toIsoDate } from '../domain/date.ts';
 import { formatAmount } from '../domain/money.ts';
-import { PERIOD_KINDS, periodContaining, type PeriodKind } from '../domain/period.ts';
 import type { TransactionFilter } from '../domain/transaction-filter.ts';
 import type { Account, Settings } from '../domain/types.ts';
 import { createAccountsRepository } from '../repositories/accounts.ts';
 import { createReportsRepository, type CategorySpending, type CurrencyTotals } from '../repositories/reports.ts';
 import { createSettingsRepository } from '../repositories/settings.ts';
-import { messageOf, Options, periodLabel, styles, type ScreenProps } from './shared.tsx';
+import { PeriodPicker, useToday, viewedPeriod, type PeriodView } from './PeriodPicker.tsx';
+import { messageOf, periodLabel, styles, type ScreenProps } from './shared.tsx';
 import { SourceFilters } from './SourceFilters.tsx';
 import { SpendingRing } from './SpendingRing.tsx';
 
@@ -29,21 +28,11 @@ export function SummaryScreen({ db, revision }: ScreenProps) {
   const [reports] = useState(() => createReportsRepository(db));
   /** Null until loaded, because the settings decide where a period starts. */
   const [reference, setReference] = useState<Reference | null>(null);
-  const [kind, setKind] = useState<PeriodKind | 'all'>('month');
-  /** 0 is the period that contains today, and -1 the one before. */
-  const [offset, setOffset] = useState(0);
+  const [view, setView] = useState<PeriodView>({ kind: 'month', date: null });
   const [source, setSource] = useState<Pick<TransactionFilter, 'accountId' | 'currencyCode'>>({});
   const [results, setResults] = useState<Results | null>(null);
   const [problem, setProblem] = useState('');
-  const [today, setToday] = useState(() => toIsoDate(new Date()));
-
-  useEffect(() => {
-    // The app can stay in memory for days, so the current period may have changed since.
-    const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') setToday(toIsoDate(new Date()));
-    });
-    return () => subscription.remove();
-  }, []);
+  const today = useToday();
 
   useEffect(() => {
     let active = true;
@@ -60,10 +49,10 @@ export function SummaryScreen({ db, revision }: ScreenProps) {
     };
   }, [db, reports, revision]);
 
-  const settings = reference?.settings;
+  const settings = reference?.settings ?? null;
   const filter = useMemo<TransactionFilter | null>(
-    () => (settings ? { ...(kind !== 'all' && periodContaining(today, kind, settings, offset)), ...source } : null),
-    [settings, today, kind, offset, source],
+    () => settings && { ...viewedPeriod(view, today, settings), ...source },
+    [settings, view, today, source],
   );
 
   useEffect(() => {
@@ -89,21 +78,7 @@ export function SummaryScreen({ db, revision }: ScreenProps) {
 
   return (
     <ScrollView contentContainerStyle={styles.screen}>
-      <Options
-        options={[...PERIOD_KINDS.map((value) => ({ value, label: value })), { value: 'all', label: 'all dates' }]}
-        selected={kind}
-        onSelect={(value) => {
-          setKind(value);
-          setOffset(0);
-        }}
-      />
-      {kind === 'all' ? null : (
-        <View style={styles.row}>
-          <Button title="‹ Earlier" accessibilityLabel={`Earlier ${kind}`} onPress={() => setOffset((n) => n - 1)} />
-          <Button title={`This ${kind}`} disabled={offset === 0} onPress={() => setOffset(0)} />
-          <Button title="Later ›" accessibilityLabel={`Later ${kind}`} onPress={() => setOffset((n) => n + 1)} />
-        </View>
-      )}
+      <PeriodPicker view={view} today={today} rules={settings} offersAll onChange={setView} />
       {reference ? (
         <SourceFilters
           selected={source}

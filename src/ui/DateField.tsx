@@ -3,9 +3,7 @@ import { Button, Keyboard, Text, TextInput, View } from 'react-native';
 
 import { monthOf, monthWeeks, moveMonth, type IsoMonth } from '../domain/calendar.ts';
 import { isIsoDate, toIsoDate } from '../domain/date.ts';
-import { styles } from './shared.tsx';
-
-const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+import { styles, WeekdayNames } from './shared.tsx';
 
 interface Props {
   value: string;
@@ -45,16 +43,7 @@ export function DateField({ value, placeholder, firstDayOfWeek, onChange }: Prop
             <Text style={[styles.strong, styles.gridText]}>{month}</Text>
             <Button title="›" accessibilityLabel="Next month" onPress={() => setMonth(moveMonth(month, 1))} />
           </View>
-          <View style={styles.gridRow}>
-            {WEEKDAYS.map((_, index) => {
-              const name = WEEKDAYS[(index + firstDayOfWeek) % 7];
-              return (
-                <Text key={name} style={styles.gridText}>
-                  {name}
-                </Text>
-              );
-            })}
-          </View>
+          <WeekdayNames firstDayOfWeek={firstDayOfWeek} />
           {monthWeeks(month, firstDayOfWeek).map((week, index) => (
             <View key={index} style={styles.gridRow}>
               {week.map((date, weekday) => (

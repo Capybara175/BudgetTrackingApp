@@ -40,6 +40,25 @@ export function periodContaining(date: IsoDate, kind: PeriodKind, rules: PeriodR
   };
 }
 
+/** The months that a month, quarter or year consists of. */
+export function monthsIn({ from, to }: Period, rules: PeriodRules): Period[] {
+  const months: Period[] = [];
+  for (let month = periodContaining(from, 'month', rules); month.from <= to; ) {
+    months.push(month);
+    month = periodContaining(from, 'month', rules, months.length);
+  }
+  return months;
+}
+
+/**
+ * The date to show after moving `by` periods from the one that contains `date`: the first day of
+ * that period, or null for the current one, so that it keeps following today.
+ */
+export function moveView(date: IsoDate, kind: PeriodKind, rules: PeriodRules, by: number, today: IsoDate): IsoDate | null {
+  const { from, to } = periodContaining(date, kind, rules, by);
+  return from <= today && today <= to ? null : from;
+}
+
 const startDay = (monthCount: number, { monthStartDay }: PeriodRules) =>
   Math.min(monthStartDay, utcDate(0, monthCount + 1, 0).getUTCDate());
 

@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ComponentProps } from 'react';
 import { Button, FlatList, Modal, Text, TextInput, View } from 'react-native';
 
+import { dayCount } from '../domain/calendar.ts';
+import type { Period } from '../domain/period.ts';
 import type { TransactionFilter, TransactionSort } from '../domain/transaction-filter.ts';
 import type { Account, Category, Settings, Transaction } from '../domain/types.ts';
 import { createAccountsRepository } from '../repositories/accounts.ts';
 import { createCategoriesRepository } from '../repositories/categories.ts';
-import { createReportsRepository, type CategorySpending, type CurrencyTotals } from '../repositories/reports.ts';
+import { createReportsRepository } from '../repositories/reports.ts';
 import { createSettingsRepository } from '../repositories/settings.ts';
 import { createTransactionsRepository } from '../repositories/transactions.ts';
 import { EntryForm } from './EntryForm.tsx';
@@ -28,7 +30,7 @@ const SORT_LABELS: { value: TransactionSort; label: string }[] = [
 interface Results {
   transactions: Transaction[];
   /** Null when they could not be worked out; `problem` then says why. */
-  summary: { period: string; totals: CurrencyTotals[]; spending: CategorySpending[] } | null;
+  summary: ComponentProps<typeof TotalsSummary> | null;
   problem: string;
 }
 
@@ -36,6 +38,14 @@ interface Reference {
   categories: Category[];
   accounts: Account[];
   settings: Settings;
+}
+
+/** More daily bars than this would be too thin to see. A quarter fits. */
+const MAX_BARS = 92;
+
+/** Null without both dates, or if there are too many days. A date that is still being typed counts as none. */
+function datesForBars({ from, to }: TransactionFilter): Period | null {
+  return from && to && dayCount({ from, to }) <= MAX_BARS ? { from, to } : null;
 }
 
 /** Deliberately plain: just enough interface to exercise the data layer. */
@@ -68,9 +78,14 @@ export function TransactionsScreen({ db, revision }: ScreenProps) {
   useEffect(() => {
     let active = true; // Ignore an answer that arrives after the filter has changed again.
     const query = { ...filter, search };
+    const barDates = datesForBars(query);
     Promise.allSettled([
       repositories.transactions.list(query, sort),
-      Promise.all([repositories.reports.totals(query), repositories.reports.spendingByCategory(query)]),
+      Promise.all([
+        repositories.reports.totals(query),
+        repositories.reports.spendingByCategory(query),
+        barDates ? repositories.reports.daily(query) : [],
+      ]),
     ]).then(([list, reports]) => {
       if (!active) return;
       const failure = [list, reports].find((result) => result.status === 'rejected');
@@ -79,7 +94,13 @@ export function TransactionsScreen({ db, revision }: ScreenProps) {
         transactions: list.status === 'fulfilled' ? list.value : [],
         summary:
           reports.status === 'fulfilled'
-            ? { period: periodLabel(query), totals: reports.value[0], spending: reports.value[1] }
+            ? {
+                period: periodLabel(query),
+                barDates,
+                totals: reports.value[0],
+                spending: reports.value[1],
+                daily: reports.value[2],
+              }
             : null,
         problem: failure ? messageOf(failure.reason) : '',
       });
