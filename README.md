@@ -2,7 +2,7 @@
 
 Offline personal finance app: Expo SDK 58, React Native, TypeScript, SQLite on the device.
 
-**Status:** Transactions, categories, accounts, filters, search, sorting, totals, balances, recurring transactions, savings
+**Status:** Transactions, categories, accounts, filters, search, sorting, a summary, balances, recurring transactions, savings
 goals, budgets, CSV import and export, full backup and restore, and erasing all data, on deliberately plain screens.
 
 ## Run it
@@ -71,6 +71,20 @@ Local imports include the `.ts` extension so that Node can run the same files as
   short for that day starts on its last day: from the 30th, a period runs from 28 February to 29 March.
 - Quarters and years consist of whole months, so they start on the same day. A month belongs to the year in which it
   starts.
+
+## Screens
+
+- Five sections: Activity, Summary, Budget, Analytics (not built yet) and Accounts. Settings is separate.
+- Recurring opens from Activity, Savings from Accounts, and Categories, Preferences and Data from Settings. The lists are
+  in `App.tsx`. Only the open page is mounted, so each one reads fresh data when it is opened.
+
+## Summary
+
+- Its figures come from the same queries as the totals on Activity, so the same period, account and currency always give
+  the same amounts. Each currency has its own totals and ring.
+- The ring shows expenses by category. The five largest have a color, and all others share a gray part. The list below it
+  has every category with its exact amount.
+- Percentages are whole numbers that add up to 100. A category that would show 0 shows "<1".
 
 ## Filters
 

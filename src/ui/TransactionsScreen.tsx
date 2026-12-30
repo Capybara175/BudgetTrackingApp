@@ -9,7 +9,7 @@ import { createReportsRepository, type CategorySpending, type CurrencyTotals } f
 import { createSettingsRepository } from '../repositories/settings.ts';
 import { createTransactionsRepository } from '../repositories/transactions.ts';
 import { EntryForm } from './EntryForm.tsx';
-import { alertProblem, labelOf, messageOf, Options, styles, type ScreenProps } from './shared.tsx';
+import { alertProblem, labelOf, messageOf, Options, periodLabel, styles, type ScreenProps } from './shared.tsx';
 import { TotalsSummary } from './TotalsSummary.tsx';
 import { TransactionFilters } from './TransactionFilters.tsx';
 import { TransactionRow } from './TransactionRow.tsx';
@@ -36,12 +36,6 @@ interface Reference {
   categories: Category[];
   accounts: Account[];
   settings: Settings;
-}
-
-function periodLabel({ from, to }: TransactionFilter): string {
-  if (from && to) return `${from} to ${to}`;
-  if (from) return `from ${from}`;
-  return to ? `until ${to}` : 'all dates';
 }
 
 /** Deliberately plain: just enough interface to exercise the data layer. */

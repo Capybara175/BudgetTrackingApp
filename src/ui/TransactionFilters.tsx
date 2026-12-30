@@ -6,6 +6,7 @@ import { periodContaining, type PeriodKind, type PeriodRules } from '../domain/p
 import type { TransactionFilter } from '../domain/transaction-filter.ts';
 import type { Account, Category } from '../domain/types.ts';
 import { labelOf, Options, styles } from './shared.tsx';
+import { SourceFilters } from './SourceFilters.tsx';
 
 interface Props {
   filter: TransactionFilter;
@@ -34,9 +35,6 @@ export function TransactionFilters({ filter, categories, accounts, currencies, p
     />
   );
 
-  // The chosen one stays visible even if its last transaction has just been deleted.
-  const currencyOptions = [...new Set([...currencies, ...(filter.currencyCode ? [filter.currencyCode] : [])])].sort();
-
   const active = [filter.type, filter.categoryId, filter.accountId, filter.currencyCode].filter(Boolean).length;
 
   const moreFilters = (
@@ -61,35 +59,7 @@ export function TransactionFilters({ filter, categories, accounts, currencies, p
         selected={filter.categoryId}
         onSelect={(categoryId) => change({ categoryId })}
       />
-      {accounts.length > 0 ? (
-        <Options
-          options={[
-            { value: undefined, label: 'any account' },
-            ...accounts.map((account) => ({ value: account.id, label: labelOf(account) })),
-          ]}
-          selected={filter.accountId}
-          onSelect={(accountId) => {
-            const account = accounts.find(({ id }) => id === accountId);
-            // An account has one currency, so another one would leave a filter that matches nothing.
-            const isOther = account && filter.currencyCode && account.currencyCode !== filter.currencyCode;
-            change({ accountId, ...(isOther && { currencyCode: undefined }) });
-          }}
-        />
-      ) : null}
-      {currencyOptions.length > 1 || filter.currencyCode ? (
-        <Options
-          options={[
-            { value: undefined, label: 'any currency' },
-            ...currencyOptions.map((code) => ({ value: code, label: code })),
-          ]}
-          selected={filter.currencyCode}
-          onSelect={(currencyCode) => {
-            const account = accounts.find(({ id }) => id === filter.accountId);
-            const isOther = account && currencyCode && account.currencyCode !== currencyCode;
-            change({ currencyCode, ...(isOther && { accountId: undefined }) });
-          }}
-        />
-      ) : null}
+      <SourceFilters selected={filter} accounts={accounts} currencies={currencies} onChange={change} />
     </>
   );
 

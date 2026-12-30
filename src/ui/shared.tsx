@@ -1,6 +1,7 @@
 import { Alert, Button, StyleSheet, View } from 'react-native';
 
 import type { Database } from '../db/database.ts';
+import type { TransactionFilter } from '../domain/transaction-filter.ts';
 import type { Frequency } from '../domain/types.ts';
 
 export interface ScreenProps {
@@ -16,6 +17,13 @@ export const labelOf = ({ name, isArchived }: { name: string; isArchived: boolea
   isArchived ? `${name} (archived)` : name;
 
 export const frequencyLabel = (frequency: Frequency) => (frequency === 'workday' ? 'every work day' : frequency);
+
+/** The dates that a filter covers. */
+export function periodLabel({ from, to }: TransactionFilter): string {
+  if (from && to) return `${from} to ${to}`;
+  if (from) return `from ${from}`;
+  return to ? `until ${to}` : 'all dates';
+}
 
 /** For actions on a list item: a message beside the form could be scrolled out of sight. */
 export const alertProblem = (error: unknown) => Alert.alert('That did not work', messageOf(error));
