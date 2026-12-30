@@ -1,0 +1,89 @@
+import type { Migration } from './migrate.ts';
+
+/**
+ * Append only: once a migration has shipped, never edit it. Add the next number instead.
+ *
+ * The composite foreign keys on `transactions` make SQLite itself guarantee that a transaction's
+ * category has the same type, and that its account has the same currency.
+ */
+export const migrations: readonly Migration[] = [
+  {
+    version: 1,
+    sql: `
+      CREATE TABLE categories (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+        type TEXT NOT NULL CHECK (type IN ('income', 'expense')),
+        is_built_in INTEGER NOT NULL DEFAULT 0 CHECK (is_built_in IN (0, 1)),
+        is_archived INTEGER NOT NULL DEFAULT 0 CHECK (is_archived IN (0, 1)),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE (id, type)
+      ) STRICT;
+
+      CREATE TABLE accounts (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+        account_type TEXT NOT NULL
+          CHECK (account_type IN ('cash', 'bank', 'credit_card', 'e_wallet', 'other')),
+        currency_code TEXT NOT NULL CHECK (currency_code GLOB '[A-Z][A-Z][A-Z]'),
+        opening_balance_minor INTEGER NOT NULL DEFAULT 0
+          CHECK (opening_balance_minor BETWEEN -9007199254740991 AND 9007199254740991),
+        is_archived INTEGER NOT NULL DEFAULT 0 CHECK (is_archived IN (0, 1)),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE (id, currency_code)
+      ) STRICT;
+
+      CREATE TABLE transactions (
+        id TEXT PRIMARY KEY NOT NULL,
+        amount_minor INTEGER NOT NULL CHECK (amount_minor BETWEEN 1 AND 9007199254740991),
+        type TEXT NOT NULL CHECK (type IN ('income', 'expense')),
+        currency_code TEXT NOT NULL CHECK (currency_code GLOB '[A-Z][A-Z][A-Z]'),
+        transaction_date TEXT NOT NULL CHECK (date(transaction_date) IS transaction_date),
+        category_id TEXT NOT NULL,
+        account_id TEXT,
+        note TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (category_id, type) REFERENCES categories (id, type)
+          ON DELETE RESTRICT ON UPDATE RESTRICT,
+        FOREIGN KEY (account_id, currency_code) REFERENCES accounts (id, currency_code)
+          ON DELETE RESTRICT ON UPDATE RESTRICT
+      ) STRICT;
+
+      CREATE INDEX transactions_newest_first ON transactions (transaction_date DESC, created_at DESC);
+      CREATE INDEX transactions_by_category ON transactions (category_id, type);
+      CREATE INDEX transactions_by_account ON transactions (account_id, currency_code);
+
+      CREATE TABLE settings (
+        id INTEGER PRIMARY KEY NOT NULL CHECK (id = 1),
+        preferred_currency_code TEXT CHECK (preferred_currency_code GLOB '[A-Z][A-Z][A-Z]')
+      ) STRICT;
+
+      INSERT INTO settings (id, preferred_currency_code) VALUES (1, NULL);
+    `,
+  },
+  {
+    // Built-in categories. Their ids are fixed so that later migrations can refer to them.
+    version: 2,
+    sql: `
+      INSERT INTO categories (id, name, type, is_built_in, created_at, updated_at)
+      SELECT column1, column2, column3, 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+      FROM (VALUES
+        ('builtin-expense-food', 'Food', 'expense'),
+        ('builtin-expense-transport', 'Transport', 'expense'),
+        ('builtin-expense-housing', 'Housing', 'expense'),
+        ('builtin-expense-utilities', 'Utilities', 'expense'),
+        ('builtin-expense-health', 'Health', 'expense'),
+        ('builtin-expense-shopping', 'Shopping', 'expense'),
+        ('builtin-expense-entertainment', 'Entertainment', 'expense'),
+        ('builtin-expense-other', 'Other expense', 'expense'),
+        ('builtin-income-salary', 'Salary', 'income'),
+        ('builtin-income-business', 'Business', 'income'),
+        ('builtin-income-gift', 'Gifts received', 'income'),
+        ('builtin-income-other', 'Other income', 'income')
+      );
+    `,
+  },
+];
