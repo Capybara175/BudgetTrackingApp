@@ -2,8 +2,8 @@
 
 Offline personal finance app: Expo SDK 58, React Native, TypeScript, SQLite on the device.
 
-**Status:** Milestone 3. You can add, view, edit, delete and filter transactions, and see totals, on a
-deliberately plain screen. Custom categories and accounts come in later milestones.
+**Status:** Milestone 4. You can manage transactions, categories and accounts, filter, and see totals and
+account balances, on deliberately plain screens. Recurring transactions and CSV come in a later milestone.
 
 ## Run it
 
@@ -49,6 +49,13 @@ Local imports include the `.ts` extension so that Node can run the same files as
 - A total too large for JavaScript to hold exactly is an error, not an approximation.
 - A transaction linked to an account must use that account's currency. SQLite enforces this.
 
+## Names and balances
+
+- Account names are unique, and category names are unique within a type. Case is ignored and archived
+  items count.
+- An account's balance is its opening balance plus income minus expenses, including future-dated ones.
+  The opening balance may be negative, and it is not counted as income in the totals.
+
 ## Dates
 
 - A transaction date is a calendar day (`YYYY-MM-DD`) with no time zone, so travelling never moves it.
@@ -63,8 +70,9 @@ Local imports include the `.ts` extension so that Node can run the same files as
 
 - Deleting a transaction is permanent.
 - New transactions cannot use an archived category or account. Existing ones keep theirs when edited.
-- A category or account used by any transaction cannot be deleted. Archive it instead.
-- A category's type and an account's currency cannot change while transactions use them.
+- A category or account used by any transaction cannot be deleted. Archive it instead; it can be restored.
+- Built-in categories can be renamed and archived, but never deleted.
+- A category's type never changes. An account's currency can change only while no transaction uses it.
 
 ## Migrations
 

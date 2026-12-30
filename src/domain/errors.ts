@@ -14,6 +14,14 @@ export class ValidationError extends Error {
   }
 }
 
+/** The item cannot be deleted because something depends on it. */
+export class InUseError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'InUseError';
+  }
+}
+
 export class NotFoundError extends Error {
   constructor(what: string) {
     super(`This ${what} no longer exists`);

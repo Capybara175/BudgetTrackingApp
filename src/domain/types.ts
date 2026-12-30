@@ -1,7 +1,8 @@
 /** Income and expense. Amounts are always positive; the type carries the direction. */
 export type TransactionType = 'income' | 'expense';
 
-export type AccountType = 'cash' | 'bank' | 'credit_card' | 'e_wallet' | 'other';
+export const ACCOUNT_TYPES = ['cash', 'bank', 'credit_card', 'e_wallet', 'other'] as const;
+export type AccountType = (typeof ACCOUNT_TYPES)[number];
 
 /** Calendar date, `YYYY-MM-DD`, with no time or time zone. */
 export type IsoDate = string;

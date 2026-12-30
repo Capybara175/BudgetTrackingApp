@@ -1,29 +1,45 @@
 import { minorUnitDigits } from './currency.ts';
 import { ValidationError } from './errors.ts';
 
-const invalid = (message: string) => new ValidationError([{ field: 'amountMinor', message }]);
-
 /**
- * Converts a typed amount to integer minor units without floating-point arithmetic.
+ * Converts a typed amount to integer minor units. It must be greater than zero.
  *
  * Nothing is rounded: more decimals than the currency has is an error. Commas are refused because
  * "1,234" means different amounts in different countries.
  */
 export function parseAmount(text: string, currencyCode: string): number {
+  const minor = parseMinor(text.trim(), currencyCode, 'amountMinor');
+  if (minor === 0) throw invalid('amountMinor', 'Amount must be greater than zero');
+  return minor;
+}
+
+/** Like `parseAmount`, but may be zero or negative (money owed). Blank means zero. */
+export function parseBalance(text: string, currencyCode: string): number {
+  const trimmed = text.trim();
+  if (trimmed === '') return 0;
+  const isNegative = trimmed.startsWith('-');
+  const minor = parseMinor(isNegative ? trimmed.slice(1) : trimmed, currencyCode, 'openingBalanceMinor');
+  return isNegative && minor !== 0 ? -minor : minor;
+}
+
+const invalid = (field: string, message: string) => new ValidationError([{ field, message }]);
+
+/** Works on the text itself, so floating-point arithmetic never touches the amount. */
+function parseMinor(text: string, currencyCode: string, field: string): number {
   const digits = minorUnitDigits(currencyCode);
-  const match = /^(\d+)(?:\.(\d+))?$/.exec(text.trim());
-  if (!match) throw invalid('Enter the amount using digits and a decimal point only, such as 1234.50');
+  const match = /^(\d+)(?:\.(\d+))?$/.exec(text);
+  if (!match) throw invalid(field, 'Enter the amount using digits and a decimal point only, such as 1234.50');
 
   const [, whole = '', fraction = ''] = match;
   if (fraction.length > digits) {
     throw invalid(
+      field,
       digits === 0 ? 'This currency has no decimal places' : `This currency has at most ${digits} decimal places`,
     );
   }
 
   const minor = Number(whole + fraction.padEnd(digits, '0'));
-  if (minor === 0) throw invalid('Amount must be greater than zero');
-  if (!Number.isSafeInteger(minor)) throw invalid('Amount is too large');
+  if (!Number.isSafeInteger(minor)) throw invalid(field, 'Amount is too large');
   return minor;
 }
 

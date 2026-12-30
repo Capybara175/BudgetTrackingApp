@@ -1,6 +1,7 @@
 import type { Database } from '../db/database.ts';
 import type { TransactionFilter } from '../domain/transaction-filter.ts';
 import { whereTransactions } from './filter-sql.ts';
+import { exactTotal } from './helpers.ts';
 
 export interface CurrencyTotals {
   currencyCode: string;
@@ -38,8 +39,8 @@ export function createReportsRepository(db: Database): ReportsRepository {
         params,
       );
       return rows.map(({ currencyCode, income, expense }) => {
-        const incomeMinor = exact(income);
-        const expenseMinor = exact(expense);
+        const incomeMinor = exactTotal(income);
+        const expenseMinor = exactTotal(expense);
         return { currencyCode, incomeMinor, expenseMinor, netMinor: incomeMinor - expenseMinor };
       });
     },
@@ -55,17 +56,7 @@ export function createReportsRepository(db: Database): ReportsRepository {
          ORDER BY transactions.currency_code, SUM(transactions.amount_minor) DESC, categories.name`,
         params,
       );
-      return rows.map(({ total, ...row }) => ({ ...row, totalMinor: exact(total) }));
+      return rows.map(({ total, ...row }) => ({ ...row, totalMinor: exactTotal(total) }));
     },
   };
-}
-
-/**
- * SQLite sums 64-bit integers, which JavaScript numbers cannot always hold. Totals arrive as text
- * so that one that is too large is refused here instead of being silently rounded on the way.
- */
-function exact(total: string): number {
-  const value = Number(total);
-  if (!Number.isSafeInteger(value)) throw new RangeError('This total is too large to show exactly');
-  return value;
 }

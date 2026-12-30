@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { formatAmount, parseAmount } from '../src/domain/money.ts';
+import { ValidationError } from '../src/domain/errors.ts';
+import { formatAmount, parseAmount, parseBalance } from '../src/domain/money.ts';
 
 const accepted: [text: string, currency: string, minor: number][] = [
   ['10.50', 'PHP', 1050],
@@ -39,4 +40,19 @@ test('amounts are formatted with the digits of their currency', () => {
   assert.equal(formatAmount(500, 'JPY'), '500');
   assert.equal(formatAmount(1234, 'KWD'), '1.234');
   assert.equal(formatAmount(-5, 'PHP'), '-0.05');
+});
+
+test('a balance may also be zero, negative or blank', () => {
+  assert.equal(parseBalance('0', 'PHP'), 0);
+  assert.equal(parseBalance('-1500.5', 'PHP'), -150_050);
+  assert.equal(parseBalance('20', 'JPY'), 20);
+  assert.equal(parseBalance(' ', 'PHP'), 0);
+  // -0 would be a different value to strict comparisons.
+  assert.ok(Object.is(parseBalance('-0.00', 'PHP'), 0));
+});
+
+test('a balance follows the same strict format as an amount', () => {
+  for (const text of ['1.005', '1,000', '--5', '- 5', '-', 'abc', '-90071992547409.92']) {
+    assert.throws(() => parseBalance(text, 'PHP'), ValidationError, text);
+  }
 });

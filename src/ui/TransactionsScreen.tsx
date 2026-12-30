@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Button, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Button, ScrollView, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 
 import type { Database } from '../db/database.ts';
 import { isSupportedCurrency } from '../domain/currency.ts';
@@ -7,15 +7,15 @@ import { toIsoDate } from '../domain/date.ts';
 import { ValidationError } from '../domain/errors.ts';
 import { formatAmount, parseAmount } from '../domain/money.ts';
 import type { TransactionFilter } from '../domain/transaction-filter.ts';
-import type { Category, Transaction, TransactionType } from '../domain/types.ts';
+import type { Account, Category, Transaction, TransactionType } from '../domain/types.ts';
+import { createAccountsRepository } from '../repositories/accounts.ts';
 import { createCategoriesRepository } from '../repositories/categories.ts';
 import { createReportsRepository, type CategorySpending, type CurrencyTotals } from '../repositories/reports.ts';
 import { createSettingsRepository } from '../repositories/settings.ts';
 import { createTransactionsRepository } from '../repositories/transactions.ts';
+import { alertProblem, confirmDelete, labelOf, messageOf, Options, styles } from './shared.tsx';
 import { TotalsSummary } from './TotalsSummary.tsx';
 import { TransactionFilters } from './TransactionFilters.tsx';
-
-const TYPES: readonly TransactionType[] = ['expense', 'income'];
 
 const emptyForm = (currencyCode: string) => ({
   amount: '',
@@ -24,6 +24,7 @@ const emptyForm = (currencyCode: string) => ({
   /** Blank means today, worked out on saving: the app can stay open past midnight. */
   date: '',
   categoryId: '',
+  accountId: null as string | null,
   note: '',
 });
 
@@ -34,12 +35,11 @@ interface Results {
   problem: string;
 }
 
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : 'Something went wrong');
-
 /** Deliberately plain: just enough interface to exercise the data layer. */
 export function TransactionsScreen({ db }: { db: Database }) {
   const [repositories] = useState(() => ({
     transactions: createTransactionsRepository(db),
+    accounts: createAccountsRepository(db),
     categories: createCategoriesRepository(db),
     reports: createReportsRepository(db),
     settings: createSettingsRepository(db),
@@ -49,11 +49,13 @@ export function TransactionsScreen({ db }: { db: Database }) {
   const [revision, setRevision] = useState(0);
   const [results, setResults] = useState<Results>({ transactions: [], summary: null, problem: '' });
   const [categories, setCategories] = useState<Category[]>([]);
+  const [accounts, setAccounts] = useState<Account[]>([]);
   const [form, setForm] = useState(() => emptyForm(''));
   const [preferredCurrency, setPreferredCurrency] = useState('');
   const [editing, setEditing] = useState<Transaction | null>(null);
   const [problem, setProblem] = useState('');
   const saving = useRef(false);
+  const scroll = useRef<ScrollViewInstance>(null);
 
   useEffect(() => {
     let active = true; // Ignore an answer that arrives after the filter has changed again.
@@ -78,13 +80,14 @@ export function TransactionsScreen({ db }: { db: Database }) {
   useEffect(() => {
     let active = true;
     Promise.all([
-      repositories.categories.listActive('expense'),
-      repositories.categories.listActive('income'),
+      repositories.categories.list(),
+      repositories.accounts.list(),
       repositories.settings.get(),
     ]).then(
-      ([expense, income, settings]) => {
+      ([allCategories, allAccounts, settings]) => {
         if (!active) return;
-        setCategories([...expense, ...income]);
+        setCategories(allCategories);
+        setAccounts(allAccounts);
         const preferred = settings.preferredCurrencyCode ?? '';
         setPreferredCurrency(preferred);
         setForm((current) => ({ ...current, currencyCode: current.currencyCode || preferred }));
@@ -109,8 +112,10 @@ export function TransactionsScreen({ db }: { db: Database }) {
       currencyCode: transaction.currencyCode,
       date: transaction.transactionDate,
       categoryId: transaction.categoryId,
+      accountId: transaction.accountId,
       note: transaction.note ?? '',
     });
+    scroll.current?.scrollTo({ y: 0 });
   }
 
   function stopEditing() {
@@ -133,7 +138,7 @@ export function TransactionsScreen({ db }: { db: Database }) {
         currencyCode,
         transactionDate: form.date.trim() || (editing ? '' : toIsoDate(new Date())),
         categoryId: form.categoryId,
-        accountId: editing?.accountId ?? null,
+        accountId: form.accountId,
         note: form.note,
       };
       if (editing) await repositories.transactions.update(editing.id, input);
@@ -164,34 +169,43 @@ export function TransactionsScreen({ db }: { db: Database }) {
       setRevision((current) => current + 1);
       if (editing?.id === transaction.id) stopEditing();
     } catch (error) {
-      setProblem(messageOf(error));
+      alertProblem(error);
     }
   }
 
-  const confirmRemove = (transaction: Transaction) =>
-    Alert.alert('Delete transaction?', 'This cannot be undone.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => void remove(transaction) },
-    ]);
+  // An archived item is only offered while editing a transaction that already uses it.
+  const categoryOptions = categories.filter(
+    ({ id, type, isArchived }) => type === form.type && (!isArchived || id === editing?.categoryId),
+  );
+  const accountOptions = accounts.filter(({ id, isArchived }) => !isArchived || id === editing?.accountId);
 
-  const categoryName = (id: string) => categories.find((category) => category.id === id)?.name ?? 'Archived category';
+  function selectAccount(accountId: string | null) {
+    const account = accounts.find(({ id }) => id === accountId);
+    // A transaction must use its account's currency.
+    change({ accountId, ...(account && { currencyCode: account.currencyCode }) });
+  }
+
+  const nameOf = (items: (Category | Account)[], id: string | null) => {
+    const item = items.find((candidate) => candidate.id === id);
+    return item && labelOf(item);
+  };
 
   return (
     <ScrollView
+      ref={scroll}
       contentContainerStyle={styles.screen}
       keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets
     >
       <Text style={styles.heading}>{editing ? 'Edit transaction' : 'New transaction'}</Text>
-      <View style={styles.row}>
-        {TYPES.map((type) => (
-          <Button
-            key={type}
-            title={form.type === type ? `✓ ${type}` : type}
-            onPress={() => change({ type, categoryId: form.type === type ? form.categoryId : '' })}
-          />
-        ))}
-      </View>
+      <Options
+        options={[
+          { value: 'expense', label: 'expense' },
+          { value: 'income', label: 'income' },
+        ]}
+        selected={form.type}
+        onSelect={(type) => change({ type, categoryId: form.type === type ? form.categoryId : '' })}
+      />
       <TextInput
         style={styles.input}
         accessibilityLabel="Amount"
@@ -218,17 +232,21 @@ export function TransactionsScreen({ db }: { db: Database }) {
         value={form.date}
         onChangeText={(date) => change({ date })}
       />
-      <View style={styles.row}>
-        {categories
-          .filter((category) => category.type === form.type)
-          .map(({ id, name }) => (
-            <Button
-              key={id}
-              title={form.categoryId === id ? `✓ ${name}` : name}
-              onPress={() => change({ categoryId: id })}
-            />
-          ))}
-      </View>
+      <Options
+        options={categoryOptions.map((category) => ({ value: category.id, label: labelOf(category) }))}
+        selected={form.categoryId}
+        onSelect={(categoryId) => change({ categoryId })}
+      />
+      {accountOptions.length > 0 ? (
+        <Options
+          options={[
+            { value: null, label: 'no account' },
+            ...accountOptions.map((account) => ({ value: account.id, label: labelOf(account) })),
+          ]}
+          selected={form.accountId}
+          onSelect={selectAccount}
+        />
+      ) : null}
       <TextInput
         style={styles.input}
         accessibilityLabel="Note"
@@ -244,7 +262,7 @@ export function TransactionsScreen({ db }: { db: Database }) {
       <Button title={editing ? 'Save changes' : 'Add transaction'} onPress={() => void save()} />
       {editing ? <Button title="Cancel" onPress={stopEditing} /> : null}
 
-      <TransactionFilters filter={filter} categories={categories} onChange={setFilter} />
+      <TransactionFilters filter={filter} categories={categories} accounts={accounts} onChange={setFilter} />
       {results.problem ? (
         <Text style={styles.problem} accessibilityRole="alert">
           {results.problem}
@@ -256,7 +274,8 @@ export function TransactionsScreen({ db }: { db: Database }) {
       {results.transactions.map((transaction) => (
         <View key={transaction.id} style={styles.item}>
           <Text>
-            {transaction.transactionDate} · {categoryName(transaction.categoryId)}
+            {transaction.transactionDate} · {nameOf(categories, transaction.categoryId)}
+            {transaction.accountId ? ` · ${nameOf(accounts, transaction.accountId)}` : ''}
           </Text>
           <Text>
             {transaction.type === 'income' ? '+' : '-'}
@@ -265,19 +284,14 @@ export function TransactionsScreen({ db }: { db: Database }) {
           {transaction.note ? <Text>{transaction.note}</Text> : null}
           <View style={styles.row}>
             <Button title="Edit" onPress={() => startEditing(transaction)} />
-            <Button title="Delete" color="#b00020" onPress={() => confirmRemove(transaction)} />
+            <Button
+              title="Delete"
+              color="#b00020"
+              onPress={() => confirmDelete('transaction', () => void remove(transaction))}
+            />
           </View>
         </View>
       ))}
     </ScrollView>
   );
 }
-
-const styles = StyleSheet.create({
-  screen: { padding: 20, paddingTop: 70, paddingBottom: 60, gap: 10 },
-  heading: { fontSize: 18, fontWeight: '600', marginTop: 10 },
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  input: { borderWidth: 1, borderColor: '#888', borderRadius: 6, padding: 10, color: '#000' },
-  problem: { color: '#b00020' },
-  item: { borderTopWidth: 1, borderColor: '#ccc', paddingTop: 10, gap: 4 },
-});

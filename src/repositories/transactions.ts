@@ -4,6 +4,7 @@ import { checkTransactionInput, type TransactionInput, type TransactionIssue } f
 import type { TransactionFilter } from '../domain/transaction-filter.ts';
 import type { Transaction } from '../domain/types.ts';
 import { whereTransactions } from './filter-sql.ts';
+import { newId } from './helpers.ts';
 
 export interface TransactionsRepository {
   /** Throws `ValidationError`, listing every problem, if the input is not acceptable. */
@@ -31,17 +32,15 @@ export function createTransactionsRepository(
     create: (input) =>
       db.transaction(async (tx) => {
         await assertValid(tx, input);
-        // SQLite's generator is seeded by the operating system, so 128 random bits make a unique id.
-        const row = await tx.getFirst<{ id: string }>('SELECT lower(hex(randomblob(16))) AS id');
-        if (!row) throw new Error('Could not generate an id');
+        const id = await newId(tx);
         const timestamp = now().toISOString();
         await tx.run(
           `INSERT INTO transactions (amount_minor, type, currency_code, transaction_date, category_id,
                                      account_id, note, updated_at, id, created_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [...editableValues(input), timestamp, row.id, timestamp],
+          [...editableValues(input), timestamp, id, timestamp],
         );
-        return getExisting(tx, row.id);
+        return getExisting(tx, id);
       }),
 
     getById: (id) => find(db, id),
