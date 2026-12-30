@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, ScrollView, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 
-import type { Database } from '../db/database.ts';
 import type { Category, TransactionType } from '../domain/types.ts';
 import { createCategoriesRepository } from '../repositories/categories.ts';
-import { alertProblem, confirmDelete, labelOf, messageOf, Options, styles } from './shared.tsx';
+import { alertProblem, confirmDelete, labelOf, messageOf, Options, styles, type ScreenProps } from './shared.tsx';
 
-export function CategoriesScreen({ db }: { db: Database }) {
+export function CategoriesScreen({ db }: ScreenProps) {
   const [repository] = useState(() => createCategoriesRepository(db));
   const [categories, setCategories] = useState<Category[]>([]);
   const [type, setType] = useState<TransactionType>('expense');

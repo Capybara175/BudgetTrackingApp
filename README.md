@@ -2,8 +2,8 @@
 
 Offline personal finance app: Expo SDK 58, React Native, TypeScript, SQLite on the device.
 
-**Status:** Milestone 4. You can manage transactions, categories and accounts, filter, and see totals and
-account balances, on deliberately plain screens. Recurring transactions and CSV come in a later milestone.
+**Status:** Milestone 5. Transactions, categories, accounts, filters, totals, balances, recurring
+transactions, and CSV import and export, on deliberately plain screens.
 
 ## Run it
 
@@ -26,13 +26,15 @@ npm test
 ```
 
 Tests run the app's real SQL and migrations on Node's built-in SQLite. They do not exercise the
-`expo-sqlite` adapter in `src/db/open.ts`; that needs a device.
+`expo-sqlite` adapter in `src/db/open.ts`, the file handling in `src/files` or the screens; those need a
+device.
 
 ## Structure
 
 - `src/domain`: types and currency rules, with no database or UI code
 - `src/db`: connection, transactions and migrations
 - `src/repositories`: typed data access; the only place for queries. UI code never contains SQL.
+- `src/files`: choosing and sharing CSV files
 - `src/ui`: screens
 - `tests`: Node tests
 
@@ -66,13 +68,37 @@ Local imports include the `.ts` extension so that Node can run the same files as
 - Date ranges include both the first and the last day. All chosen filters must match.
 - The list and the totals share one WHERE clause (`src/repositories/filter-sql.ts`), so they always agree.
 
+## Recurring transactions
+
+- Each one adds ordinary transactions on its dates, which can then be edited or deleted like any other.
+- Due transactions are added when the app opens or returns to the front, including any missed while it was
+  closed. Nothing runs in the background. The counter and the new transactions are saved together, so
+  each one is added exactly once.
+- Dates are counted from the start date: monthly from the 31st gives 28 February, then 31 March.
+- The start date can be at most a year ago, so that a mistyped year cannot add years of transactions.
+- They cannot be edited. To change one, delete it and add a new one; what it already added stays.
+
+## CSV
+
+- Columns: `date,type,amount,currency,category,account,note`. Dates are `YYYY-MM-DD` and amounts use a decimal
+  point without commas. On import, account and note are optional, column order does not matter and other
+  columns are ignored.
+- Files must be UTF-8. In Excel, save as "CSV UTF-8"; other encodings are refused.
+- An import saves everything or nothing. Rows identical to a stored transaction are skipped, so importing
+  the same file twice adds nothing.
+- Missing categories and accounts are created. New accounts get the type "other" and a zero opening balance.
+- Text that a spreadsheet would run as a formula is exported with a leading apostrophe, which import removes.
+- **It is not a full backup:** it leaves out opening balances, account types, archived states, recurring
+  transactions and settings.
+
 ## Deleting and archiving
 
 - Deleting a transaction is permanent.
 - New transactions cannot use an archived category or account. Existing ones keep theirs when edited.
 - A category or account used by any transaction cannot be deleted. Archive it instead; it can be restored.
+- One used by a recurring transaction cannot be archived either, until that is deleted.
 - Built-in categories can be renamed and archived, but never deleted.
-- A category's type never changes. An account's currency can change only while no transaction uses it.
+- A category's type never changes. An account's currency can change only while nothing uses it.
 
 ## Migrations
 
@@ -88,4 +114,6 @@ Each runs in its own transaction. The app refuses to open a database made by a n
   Google Drive copy to restore after an uninstall. On Android 12+, some manufacturers' phone-to-phone
   transfer may still copy the data. Expo Go ignores this setting and uses its own backup rules.
 - On iOS the file can still be included in the user's iCloud or computer backup.
+- Exported CSV files are readable text. The app deletes its own temporary copy, but not copies you saved or
+  sent.
 - Do not log amounts, notes or names.

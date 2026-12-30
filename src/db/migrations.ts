@@ -86,4 +86,32 @@ export const migrations: readonly Migration[] = [
       );
     `,
   },
+  {
+    // The same composite foreign keys as `transactions`, for the same guarantees.
+    version: 3,
+    sql: `
+      CREATE TABLE recurring_transactions (
+        id TEXT PRIMARY KEY NOT NULL,
+        amount_minor INTEGER NOT NULL CHECK (amount_minor BETWEEN 1 AND 9007199254740991),
+        type TEXT NOT NULL CHECK (type IN ('income', 'expense')),
+        currency_code TEXT NOT NULL CHECK (currency_code GLOB '[A-Z][A-Z][A-Z]'),
+        category_id TEXT NOT NULL,
+        account_id TEXT,
+        note TEXT,
+        frequency TEXT NOT NULL CHECK (frequency IN ('daily', 'weekly', 'monthly', 'yearly')),
+        start_date TEXT NOT NULL CHECK (date(start_date) IS start_date),
+        end_date TEXT CHECK (end_date IS NULL OR (date(end_date) IS end_date AND end_date >= start_date)),
+        added_count INTEGER NOT NULL DEFAULT 0 CHECK (added_count >= 0),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (category_id, type) REFERENCES categories (id, type)
+          ON DELETE RESTRICT ON UPDATE RESTRICT,
+        FOREIGN KEY (account_id, currency_code) REFERENCES accounts (id, currency_code)
+          ON DELETE RESTRICT ON UPDATE RESTRICT
+      ) STRICT;
+
+      CREATE INDEX recurring_by_category ON recurring_transactions (category_id, type);
+      CREATE INDEX recurring_by_account ON recurring_transactions (account_id, currency_code);
+    `,
+  },
 ];

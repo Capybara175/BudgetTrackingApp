@@ -1,32 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, ScrollView, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
+import { Button, ScrollView, Text, View, type ScrollViewInstance } from 'react-native';
 
-import type { Database } from '../db/database.ts';
-import { isSupportedCurrency } from '../domain/currency.ts';
 import { toIsoDate } from '../domain/date.ts';
-import { ValidationError } from '../domain/errors.ts';
-import { formatAmount, parseAmount } from '../domain/money.ts';
+import { formatAmount } from '../domain/money.ts';
 import type { TransactionFilter } from '../domain/transaction-filter.ts';
-import type { Account, Category, Transaction, TransactionType } from '../domain/types.ts';
+import type { Account, Category, Transaction } from '../domain/types.ts';
 import { createAccountsRepository } from '../repositories/accounts.ts';
 import { createCategoriesRepository } from '../repositories/categories.ts';
 import { createReportsRepository, type CategorySpending, type CurrencyTotals } from '../repositories/reports.ts';
 import { createSettingsRepository } from '../repositories/settings.ts';
 import { createTransactionsRepository } from '../repositories/transactions.ts';
-import { alertProblem, confirmDelete, labelOf, messageOf, Options, styles } from './shared.tsx';
+import { alertProblem, confirmDelete, labelOf, messageOf, styles, type ScreenProps } from './shared.tsx';
 import { TotalsSummary } from './TotalsSummary.tsx';
+import { emptyFields, readFields, TransactionFields } from './TransactionFields.tsx';
 import { TransactionFilters } from './TransactionFilters.tsx';
-
-const emptyForm = (currencyCode: string) => ({
-  amount: '',
-  type: 'expense' as TransactionType,
-  currencyCode,
-  /** Blank means today, worked out on saving: the app can stay open past midnight. */
-  date: '',
-  categoryId: '',
-  accountId: null as string | null,
-  note: '',
-});
 
 interface Results {
   transactions: Transaction[];
@@ -36,7 +23,7 @@ interface Results {
 }
 
 /** Deliberately plain: just enough interface to exercise the data layer. */
-export function TransactionsScreen({ db }: { db: Database }) {
+export function TransactionsScreen({ db, revision }: ScreenProps) {
   const [repositories] = useState(() => ({
     transactions: createTransactionsRepository(db),
     accounts: createAccountsRepository(db),
@@ -46,11 +33,11 @@ export function TransactionsScreen({ db }: { db: Database }) {
   }));
   const [filter, setFilter] = useState<TransactionFilter>({});
   /** Increased after every write, so that the results are read again. */
-  const [revision, setRevision] = useState(0);
+  const [writes, setWrites] = useState(0);
   const [results, setResults] = useState<Results>({ transactions: [], summary: null, problem: '' });
   const [categories, setCategories] = useState<Category[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
-  const [form, setForm] = useState(() => emptyForm(''));
+  const [form, setForm] = useState(() => emptyFields(''));
   const [preferredCurrency, setPreferredCurrency] = useState('');
   const [editing, setEditing] = useState<Transaction | null>(null);
   const [problem, setProblem] = useState('');
@@ -75,7 +62,7 @@ export function TransactionsScreen({ db }: { db: Database }) {
     return () => {
       active = false;
     };
-  }, [repositories, filter, revision]);
+  }, [repositories, filter, revision, writes]);
 
   useEffect(() => {
     let active = true;
@@ -101,8 +88,6 @@ export function TransactionsScreen({ db }: { db: Database }) {
     };
   }, [repositories]);
 
-  const change = (fields: Partial<typeof form>) => setForm((current) => ({ ...current, ...fields }));
-
   function startEditing(transaction: Transaction) {
     setProblem('');
     setEditing(transaction);
@@ -121,37 +106,28 @@ export function TransactionsScreen({ db }: { db: Database }) {
   function stopEditing() {
     setProblem('');
     setEditing(null);
-    setForm(emptyForm(preferredCurrency));
+    setForm(emptyFields(preferredCurrency));
   }
 
   async function save() {
     if (saving.current) return; // A double tap must not save twice.
     saving.current = true;
     try {
-      const currencyCode = form.currencyCode.trim().toUpperCase();
-      if (!isSupportedCurrency(currencyCode)) {
-        throw new ValidationError([{ field: 'currencyCode', message: 'Enter a supported currency code, such as PHP' }]);
-      }
       const input = {
-        amountMinor: parseAmount(form.amount, currencyCode),
-        type: form.type,
-        currencyCode,
+        ...readFields(form),
         transactionDate: form.date.trim() || (editing ? '' : toIsoDate(new Date())),
-        categoryId: form.categoryId,
-        accountId: form.accountId,
-        note: form.note,
       };
       if (editing) await repositories.transactions.update(editing.id, input);
       else await repositories.transactions.create(input);
-      setRevision((current) => current + 1);
+      setWrites((current) => current + 1);
       setProblem('');
       setEditing(null);
       // Only a new entry changes the default; correcting an old one in another currency must not.
-      const preferred = editing ? preferredCurrency : currencyCode;
+      const preferred = editing ? preferredCurrency : input.currencyCode;
       setPreferredCurrency(preferred);
-      setForm(emptyForm(preferred));
+      setForm(emptyFields(preferred));
       try {
-        if (!editing) await repositories.settings.setPreferredCurrency(currencyCode);
+        if (!editing) await repositories.settings.setPreferredCurrency(input.currencyCode);
       } catch {
         // Say that it was saved, so that the user does not enter it a second time.
         setProblem('Saved, but the default currency could not be updated.');
@@ -166,23 +142,11 @@ export function TransactionsScreen({ db }: { db: Database }) {
   async function remove(transaction: Transaction) {
     try {
       await repositories.transactions.delete(transaction.id);
-      setRevision((current) => current + 1);
+      setWrites((current) => current + 1);
       if (editing?.id === transaction.id) stopEditing();
     } catch (error) {
       alertProblem(error);
     }
-  }
-
-  // An archived item is only offered while editing a transaction that already uses it.
-  const categoryOptions = categories.filter(
-    ({ id, type, isArchived }) => type === form.type && (!isArchived || id === editing?.categoryId),
-  );
-  const accountOptions = accounts.filter(({ id, isArchived }) => !isArchived || id === editing?.accountId);
-
-  function selectAccount(accountId: string | null) {
-    const account = accounts.find(({ id }) => id === accountId);
-    // A transaction must use its account's currency.
-    change({ accountId, ...(account && { currencyCode: account.currencyCode }) });
   }
 
   const nameOf = (items: (Category | Account)[], id: string | null) => {
@@ -198,61 +162,13 @@ export function TransactionsScreen({ db }: { db: Database }) {
       automaticallyAdjustKeyboardInsets
     >
       <Text style={styles.heading}>{editing ? 'Edit transaction' : 'New transaction'}</Text>
-      <Options
-        options={[
-          { value: 'expense', label: 'expense' },
-          { value: 'income', label: 'income' },
-        ]}
-        selected={form.type}
-        onSelect={(type) => change({ type, categoryId: form.type === type ? form.categoryId : '' })}
-      />
-      <TextInput
-        style={styles.input}
-        accessibilityLabel="Amount"
-        placeholder="Amount, such as 120.50"
-        keyboardType="numbers-and-punctuation"
-        value={form.amount}
-        onChangeText={(amount) => change({ amount })}
-      />
-      <TextInput
-        style={styles.input}
-        accessibilityLabel="Currency code"
-        placeholder="Currency code, such as PHP"
-        autoCapitalize="characters"
-        autoCorrect={false}
-        maxLength={3}
-        value={form.currencyCode}
-        onChangeText={(currencyCode) => change({ currencyCode })}
-      />
-      <TextInput
-        style={styles.input}
-        accessibilityLabel="Date"
-        placeholder={editing ? 'Date (YYYY-MM-DD)' : 'Date (YYYY-MM-DD), blank for today'}
-        keyboardType="numbers-and-punctuation"
-        value={form.date}
-        onChangeText={(date) => change({ date })}
-      />
-      <Options
-        options={categoryOptions.map((category) => ({ value: category.id, label: labelOf(category) }))}
-        selected={form.categoryId}
-        onSelect={(categoryId) => change({ categoryId })}
-      />
-      {accountOptions.length > 0 ? (
-        <Options
-          options={[
-            { value: null, label: 'no account' },
-            ...accountOptions.map((account) => ({ value: account.id, label: labelOf(account) })),
-          ]}
-          selected={form.accountId}
-          onSelect={selectAccount}
-        />
-      ) : null}
-      <TextInput
-        style={styles.input}
-        accessibilityLabel="Note"
-        placeholder="Note (optional)"
-        value={form.note}
-        onChangeText={(note) => change({ note })}
+      <TransactionFields
+        values={form}
+        datePlaceholder={editing ? 'Date (YYYY-MM-DD)' : 'Date (YYYY-MM-DD), blank for today'}
+        categories={categories}
+        accounts={accounts}
+        editing={editing}
+        onChange={(fields) => setForm((current) => ({ ...current, ...fields }))}
       />
       {problem ? (
         <Text style={styles.problem} accessibilityRole="alert">

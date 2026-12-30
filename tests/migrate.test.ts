@@ -20,7 +20,9 @@ test('a new database is migrated to the latest version with foreign keys on', as
   const tables = await db.getAll<{ name: string }>(
     "SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name",
   );
-  assert.deepEqual(tables.map((t) => t.name), ['accounts', 'categories', 'settings', 'transactions']);
+  assert.deepEqual(tables.map((t) => t.name), [
+    'accounts', 'categories', 'recurring_transactions', 'settings', 'transactions',
+  ]);
 });
 
 test('only pending migrations run', async () => {

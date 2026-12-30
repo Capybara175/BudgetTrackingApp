@@ -1,15 +1,25 @@
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { Button, StyleSheet, Text, View } from 'react-native';
+import { Alert, AppState, Button, StyleSheet, Text, View } from 'react-native';
 
 import type { Database } from './src/db/database.ts';
 import { getDatabase } from './src/db/open.ts';
+import { createRecurringRepository } from './src/repositories/recurring.ts';
 import { AccountsScreen } from './src/ui/AccountsScreen.tsx';
 import { CategoriesScreen } from './src/ui/CategoriesScreen.tsx';
+import { DataScreen } from './src/ui/DataScreen.tsx';
+import { RecurringScreen } from './src/ui/RecurringScreen.tsx';
+import { messageOf } from './src/ui/shared.tsx';
 import { TransactionsScreen } from './src/ui/TransactionsScreen.tsx';
 
 /** Only the chosen screen is mounted, so each one reads fresh data when it is opened. */
-const SCREENS = { Transactions: TransactionsScreen, Categories: CategoriesScreen, Accounts: AccountsScreen };
+const SCREENS = {
+  Transactions: TransactionsScreen,
+  Categories: CategoriesScreen,
+  Accounts: AccountsScreen,
+  Recurring: RecurringScreen,
+  Data: DataScreen,
+};
 type ScreenName = keyof typeof SCREENS;
 const SCREEN_NAMES = Object.keys(SCREENS) as ScreenName[];
 
@@ -17,6 +27,8 @@ export default function App() {
   const [db, setDb] = useState<Database | null>(null);
   const [screenName, setScreenName] = useState<ScreenName>('Transactions');
   const [status, setStatus] = useState('Opening database…');
+  /** Increased when recurring transactions were added, so that the open screen reads them. */
+  const [revision, setRevision] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -25,13 +37,36 @@ export default function App() {
         if (active) setDb(opened);
       },
       (error: unknown) => {
-        if (active) setStatus(`Database failed to open: ${error instanceof Error ? error.message : 'unknown error'}`);
+        if (active) setStatus(`Database failed to open: ${messageOf(error)}`);
       },
     );
     return () => {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!db) return;
+    let active = true;
+    const addDue = () =>
+      createRecurringRepository(db)
+        .addDue()
+        .then(
+          (added) => {
+            if (active && added > 0) setRevision((current) => current + 1);
+          },
+          (error: unknown) => Alert.alert('Recurring transactions could not be added', messageOf(error)),
+        );
+    void addDue();
+    // The app can stay in memory for days, so check again whenever it returns to the front.
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void addDue();
+    });
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, [db]);
 
   const Screen = SCREENS[screenName];
   return (
@@ -41,7 +76,7 @@ export default function App() {
           <Button key={name} title={name} disabled={name === screenName} onPress={() => setScreenName(name)} />
         ))}
       </View>
-      {db ? <Screen db={db} /> : <Text style={styles.status}>{status}</Text>}
+      {db ? <Screen db={db} revision={revision} /> : <Text style={styles.status}>{status}</Text>}
       <StatusBar style="dark" />
     </View>
   );
@@ -49,6 +84,6 @@ export default function App() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#fff' },
-  tabs: { flexDirection: 'row', justifyContent: 'space-around', paddingTop: 60, paddingBottom: 8 },
+  tabs: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-around', paddingTop: 60, paddingBottom: 8 },
   status: { margin: 24 },
 });

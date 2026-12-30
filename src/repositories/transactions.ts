@@ -31,15 +31,8 @@ export function createTransactionsRepository(
   return {
     create: (input) =>
       db.transaction(async (tx) => {
-        await assertValid(tx, input);
-        const id = await newId(tx);
-        const timestamp = now().toISOString();
-        await tx.run(
-          `INSERT INTO transactions (amount_minor, type, currency_code, transaction_date, category_id,
-                                     account_id, note, updated_at, id, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [...editableValues(input), timestamp, id, timestamp],
-        );
+        assertNoIssues(await findTransactionIssues(tx, input));
+        const id = await insertTransaction(tx, input, now().toISOString());
         return getExisting(tx, id);
       }),
 
@@ -56,7 +49,7 @@ export function createTransactionsRepository(
 
     update: (id, input) =>
       db.transaction(async (tx) => {
-        await assertValid(tx, input, await getExisting(tx, id));
+        assertNoIssues(await findTransactionIssues(tx, input, await getExisting(tx, id)));
         await tx.run(
           `UPDATE transactions
            SET amount_minor = ?, type = ?, currency_code = ?, transaction_date = ?, category_id = ?,
@@ -82,7 +75,7 @@ async function getExisting(db: SqlExecutor, id: string): Promise<Transaction> {
   return transaction;
 }
 
-/** In the column order shared by the INSERT and UPDATE statements above. */
+/** In the column order shared by the INSERT and UPDATE statements in this file. */
 const editableValues = (input: TransactionInput) => [
   input.amountMinor,
   input.type,
@@ -93,8 +86,24 @@ const editableValues = (input: TransactionInput) => [
   input.note?.trim() || null,
 ];
 
+/** Inserts input that has already been checked, and returns the new id. */
+export async function insertTransaction(tx: SqlExecutor, input: TransactionInput, timestamp: string): Promise<string> {
+  const id = await newId(tx);
+  await tx.run(
+    `INSERT INTO transactions (amount_minor, type, currency_code, transaction_date, category_id,
+                               account_id, note, updated_at, id, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [...editableValues(input), timestamp, id, timestamp],
+  );
+  return id;
+}
+
 /** `current` is the stored version when editing: it may keep a category or account archived since. */
-async function assertValid(tx: SqlExecutor, input: TransactionInput, current?: Transaction): Promise<void> {
+export async function findTransactionIssues(
+  tx: SqlExecutor,
+  input: TransactionInput,
+  current?: Transaction,
+): Promise<TransactionIssue[]> {
   const issues: TransactionIssue[] = checkTransactionInput(input);
 
   const category = await tx.getFirst<{ type: string; isArchived: number }>(
@@ -123,5 +132,9 @@ async function assertValid(tx: SqlExecutor, input: TransactionInput, current?: T
     }
   }
 
+  return issues;
+}
+
+function assertNoIssues(issues: TransactionIssue[]): void {
   if (issues.length > 0) throw new ValidationError(issues);
 }

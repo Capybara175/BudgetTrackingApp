@@ -11,7 +11,10 @@ export interface CategoriesRepository {
   /** The type is permanent, because past transactions depend on it. */
   create(input: Pick<Category, 'name' | 'type'>): Promise<Category>;
   rename(id: string, name: string): Promise<Category>;
-  /** Archived categories stay on past transactions but cannot be chosen for new ones. */
+  /**
+   * Archived categories stay on past transactions but cannot be chosen for new ones.
+   * Refused while a recurring transaction uses it, since that would keep adding new ones.
+   */
   setArchived(id: string, isArchived: boolean): Promise<void>;
   /** Permanent. Refused for built-in categories and for any that a transaction uses. */
   delete(id: string): Promise<void>;
@@ -24,9 +27,9 @@ export function createCategoriesRepository(
   now: () => Date = () => new Date(),
 ): CategoriesRepository {
   return {
-    list: () => listAll(db),
+    list: () => listCategories(db),
 
-    listActive: async (type) => (await listAll(db)).filter((category) => category.type === type && !category.isArchived),
+    listActive: async (type) => (await listCategories(db)).filter((category) => category.type === type && !category.isArchived),
 
     create: ({ name, type }) =>
       db.transaction(async (tx) => {
@@ -34,16 +37,7 @@ export function createCategoriesRepository(
           throw new ValidationError([{ field: 'type', message: 'Choose income or expense' }]);
         }
         await assertName(tx, name, type);
-        const id = await newId(tx);
-        const timestamp = now().toISOString();
-        await tx.run('INSERT INTO categories (id, name, type, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', [
-          id,
-          name.trim(),
-          type,
-          timestamp,
-          timestamp,
-        ]);
-        return getExisting(tx, id);
+        return getExisting(tx, await insertCategory(tx, { name, type }, now().toISOString()));
       }),
 
     rename: (id, name) =>
@@ -58,19 +52,22 @@ export function createCategoriesRepository(
         return getExisting(tx, id);
       }),
 
-    async setArchived(id, isArchived) {
-      const { changes } = await db.run('UPDATE categories SET is_archived = ?, updated_at = ? WHERE id = ?', [
-        isArchived ? 1 : 0,
-        now().toISOString(),
-        id,
-      ]);
-      if (changes === 0) throw new NotFoundError('category');
-    },
+    setArchived: (id, isArchived) =>
+      db.transaction(async (tx) => {
+        if (isArchived) await assertNotRecurring(tx, id);
+        const { changes } = await tx.run('UPDATE categories SET is_archived = ?, updated_at = ? WHERE id = ?', [
+          isArchived ? 1 : 0,
+          now().toISOString(),
+          id,
+        ]);
+        if (changes === 0) throw new NotFoundError('category');
+      }),
 
     delete: (id) =>
       db.transaction(async (tx) => {
         const { isBuiltIn } = await getExisting(tx, id);
         if (isBuiltIn) throw new InUseError('Built-in categories cannot be deleted. Archive it instead');
+        await assertNotRecurring(tx, id);
         if (await tx.getFirst('SELECT 1 AS used FROM transactions WHERE category_id = ? LIMIT 1', [id])) {
           throw new InUseError('Transactions use this category. Archive it instead');
         }
@@ -79,7 +76,24 @@ export function createCategoriesRepository(
   };
 }
 
-async function listAll(db: SqlExecutor): Promise<Category[]> {
+/** Inserts input that has already been checked, and returns the new id. */
+export async function insertCategory(
+  tx: SqlExecutor,
+  { name, type }: Pick<Category, 'name' | 'type'>,
+  timestamp: string,
+): Promise<string> {
+  const id = await newId(tx);
+  await tx.run('INSERT INTO categories (id, name, type, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', [
+    id,
+    name.trim(),
+    type,
+    timestamp,
+    timestamp,
+  ]);
+  return id;
+}
+
+export async function listCategories(db: SqlExecutor): Promise<Category[]> {
   const rows = await db.getAll<CategoryRow>(
     `SELECT id, name, type, is_built_in AS isBuiltIn, is_archived AS isArchived,
             created_at AS createdAt, updated_at AS updatedAt
@@ -89,13 +103,20 @@ async function listAll(db: SqlExecutor): Promise<Category[]> {
 }
 
 async function getExisting(db: SqlExecutor, id: string): Promise<Category> {
-  const category = (await listAll(db)).find((item) => item.id === id);
+  const category = (await listCategories(db)).find((item) => item.id === id);
   if (!category) throw new NotFoundError('category');
   return category;
 }
 
 async function assertName(db: SqlExecutor, name: string, type: TransactionType, ownId?: string): Promise<void> {
-  const others = (await listAll(db)).filter((category) => category.type === type && category.id !== ownId);
+  const others = (await listCategories(db)).filter((category) => category.type === type && category.id !== ownId);
   const message = nameProblem(name, others);
   if (message) throw new ValidationError([{ field: 'name', message }]);
+}
+
+const isRecurring = async (db: SqlExecutor, id: string) =>
+  (await db.getFirst('SELECT 1 AS used FROM recurring_transactions WHERE category_id = ? LIMIT 1', [id])) !== null;
+
+async function assertNotRecurring(db: SqlExecutor, id: string): Promise<void> {
+  if (await isRecurring(db, id)) throw new InUseError('A recurring transaction uses this category. Stop that first');
 }

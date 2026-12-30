@@ -18,13 +18,17 @@ export function exactTotal(total: string): number {
 }
 
 /**
+ * Two names are the same if their keys are equal. Compared in JavaScript because SQLite only
+ * ignores case for the letters A to Z.
+ */
+export const nameKey = (name: string) => name.trim().normalize('NFC').toLowerCase();
+
+/**
  * Returns what is wrong with a name, or null. `others` are the items it must differ from.
- * Compared in JavaScript because SQLite only ignores case for the letters A to Z.
  */
 export function nameProblem(name: string, others: readonly { name: string; isArchived: boolean }[]): string | null {
-  const key = (text: string) => text.trim().normalize('NFC').toLowerCase();
-  if (!key(name)) return 'Enter a name';
-  const clash = others.find((other) => key(other.name) === key(name));
+  if (!nameKey(name)) return 'Enter a name';
+  const clash = others.find((other) => nameKey(other.name) === nameKey(name));
   if (!clash) return null;
   return clash.isArchived ? 'An archived item already has this name. Restore it instead' : 'This name is already used';
 }

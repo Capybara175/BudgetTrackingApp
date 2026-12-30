@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, ScrollView, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 
-import type { Database } from '../db/database.ts';
 import { isSupportedCurrency } from '../domain/currency.ts';
 import { formatAmount, parseBalance } from '../domain/money.ts';
 import { ACCOUNT_TYPES, type AccountType } from '../domain/types.ts';
 import { createAccountsRepository, type AccountWithBalance } from '../repositories/accounts.ts';
 import { createSettingsRepository } from '../repositories/settings.ts';
-import { alertProblem, confirmDelete, labelOf, messageOf, Options, styles } from './shared.tsx';
+import { alertProblem, confirmDelete, labelOf, messageOf, Options, styles, type ScreenProps } from './shared.tsx';
 
 const typeLabel = (type: AccountType) => type.replace('_', ' ');
 
@@ -18,7 +17,7 @@ const emptyForm = (currencyCode: string) => ({
   openingBalance: '',
 });
 
-export function AccountsScreen({ db }: { db: Database }) {
+export function AccountsScreen({ db, revision }: ScreenProps) {
   const [repository] = useState(() => createAccountsRepository(db));
   const [accounts, setAccounts] = useState<AccountWithBalance[]>([]);
   const [preferredCurrency, setPreferredCurrency] = useState('');
@@ -44,7 +43,7 @@ export function AccountsScreen({ db }: { db: Database }) {
     return () => {
       active = false;
     };
-  }, [db, repository]);
+  }, [db, repository, revision]);
 
   const change = (fields: Partial<typeof form>) => setForm((current) => ({ ...current, ...fields }));
 

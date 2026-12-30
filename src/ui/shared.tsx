@@ -1,5 +1,13 @@
 import { Alert, Button, StyleSheet, View } from 'react-native';
 
+import type { Database } from '../db/database.ts';
+
+export interface ScreenProps {
+  db: Database;
+  /** Changes when transactions were added in the background, so that the screen reads them. */
+  revision: number;
+}
+
 export const messageOf = (error: unknown) => (error instanceof Error ? error.message : 'Something went wrong');
 
 /** Label for something that past transactions may still refer to. */
@@ -9,8 +17,8 @@ export const labelOf = ({ name, isArchived }: { name: string; isArchived: boolea
 /** For actions on a list item: a message beside the form could be scrolled out of sight. */
 export const alertProblem = (error: unknown) => Alert.alert('That did not work', messageOf(error));
 
-export function confirmDelete(what: string, onConfirm: () => void) {
-  Alert.alert(`Delete ${what}?`, 'This cannot be undone.', [
+export function confirmDelete(what: string, onConfirm: () => void, explanation = 'This cannot be undone.') {
+  Alert.alert(`Delete ${what}?`, explanation, [
     { text: 'Cancel', style: 'cancel' },
     { text: 'Delete', style: 'destructive', onPress: onConfirm },
   ]);

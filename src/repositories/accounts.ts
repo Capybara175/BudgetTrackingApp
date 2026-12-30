@@ -15,9 +15,12 @@ export interface AccountsRepository {
   /** Every account, by name, with archived ones last. */
   list(): Promise<AccountWithBalance[]>;
   create(input: AccountInput): Promise<AccountWithBalance>;
-  /** Replaces all editable fields. The currency can only change while no transaction uses the account. */
+  /** Replaces all editable fields. The currency can only change while nothing uses the account. */
   update(id: string, input: AccountInput): Promise<AccountWithBalance>;
-  /** Archived accounts stay on past transactions but cannot be chosen for new ones. */
+  /**
+   * Archived accounts stay on past transactions but cannot be chosen for new ones.
+   * Refused while a recurring transaction uses it, since that would keep adding new ones.
+   */
   setArchived(id: string, isArchived: boolean): Promise<void>;
   /** Permanent. Refused while any transaction uses the account. */
   delete(id: string): Promise<void>;
@@ -27,27 +30,20 @@ type AccountRow = Omit<Account, 'isArchived'> & { isArchived: number; balance: s
 
 export function createAccountsRepository(db: Database, now: () => Date = () => new Date()): AccountsRepository {
   return {
-    list: () => listAll(db),
+    list: () => listAccounts(db),
 
     create: (input) =>
       db.transaction(async (tx) => {
         assertNoIssues(await check(tx, input));
-        const id = await newId(tx);
-        const timestamp = now().toISOString();
-        await tx.run(
-          `INSERT INTO accounts (name, account_type, currency_code, opening_balance_minor, updated_at, id, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
-          [...editableValues(input), timestamp, id, timestamp],
-        );
-        return getExisting(tx, id);
+        return getExisting(tx, await insertAccount(tx, input, now().toISOString()));
       }),
 
     update: (id, input) =>
       db.transaction(async (tx) => {
         const current = await getExisting(tx, id);
         const issues = await check(tx, input, id);
-        if (input.currencyCode !== current.currencyCode && (await isUsed(tx, id))) {
-          issues.push({ field: 'currencyCode', message: 'The currency cannot change once the account has transactions' });
+        if (input.currencyCode !== current.currencyCode && ((await isUsed(tx, id)) || (await isRecurring(tx, id)))) {
+          issues.push({ field: 'currencyCode', message: 'The currency cannot change once the account is in use' });
         }
         assertNoIssues(issues);
         await tx.run(
@@ -58,25 +54,28 @@ export function createAccountsRepository(db: Database, now: () => Date = () => n
         return getExisting(tx, id);
       }),
 
-    async setArchived(id, isArchived) {
-      const { changes } = await db.run('UPDATE accounts SET is_archived = ?, updated_at = ? WHERE id = ?', [
-        isArchived ? 1 : 0,
-        now().toISOString(),
-        id,
-      ]);
-      if (changes === 0) throw new NotFoundError('account');
-    },
+    setArchived: (id, isArchived) =>
+      db.transaction(async (tx) => {
+        if (isArchived) await assertNotRecurring(tx, id);
+        const { changes } = await tx.run('UPDATE accounts SET is_archived = ?, updated_at = ? WHERE id = ?', [
+          isArchived ? 1 : 0,
+          now().toISOString(),
+          id,
+        ]);
+        if (changes === 0) throw new NotFoundError('account');
+      }),
 
     delete: (id) =>
       db.transaction(async (tx) => {
         await getExisting(tx, id);
+        await assertNotRecurring(tx, id);
         if (await isUsed(tx, id)) throw new InUseError('Transactions use this account. Archive it instead');
         await tx.run('DELETE FROM accounts WHERE id = ?', [id]);
       }),
   };
 }
 
-/** In the column order shared by the INSERT and UPDATE statements above. */
+/** In the column order shared by the INSERT and UPDATE statements in this file. */
 const editableValues = (input: AccountInput) => [
   input.name.trim(),
   input.accountType,
@@ -84,7 +83,18 @@ const editableValues = (input: AccountInput) => [
   input.openingBalanceMinor,
 ];
 
-async function listAll(db: SqlExecutor): Promise<AccountWithBalance[]> {
+/** Inserts input that has already been checked, and returns the new id. */
+export async function insertAccount(tx: SqlExecutor, input: AccountInput, timestamp: string): Promise<string> {
+  const id = await newId(tx);
+  await tx.run(
+    `INSERT INTO accounts (name, account_type, currency_code, opening_balance_minor, updated_at, id, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [...editableValues(input), timestamp, id, timestamp],
+  );
+  return id;
+}
+
+export async function listAccounts(db: SqlExecutor): Promise<AccountWithBalance[]> {
   // Every transaction of an account has the account's currency, so this never mixes currencies.
   const rows = await db.getAll<AccountRow>(
     `SELECT id, name, account_type AS accountType, currency_code AS currencyCode,
@@ -104,7 +114,7 @@ async function listAll(db: SqlExecutor): Promise<AccountWithBalance[]> {
 }
 
 async function getExisting(db: SqlExecutor, id: string): Promise<AccountWithBalance> {
-  const account = (await listAll(db)).find((item) => item.id === id);
+  const account = (await listAccounts(db)).find((item) => item.id === id);
   if (!account) throw new NotFoundError('account');
   return account;
 }
@@ -116,7 +126,7 @@ type AccountIssue = FieldIssue<keyof AccountInput>;
 
 async function check(db: SqlExecutor, input: AccountInput, ownId?: string): Promise<AccountIssue[]> {
   const issues: AccountIssue[] = [];
-  const nameMessage = nameProblem(input.name, (await listAll(db)).filter((account) => account.id !== ownId));
+  const nameMessage = nameProblem(input.name, (await listAccounts(db)).filter((account) => account.id !== ownId));
   if (nameMessage) issues.push({ field: 'name', message: nameMessage });
   if (!ACCOUNT_TYPES.includes(input.accountType)) {
     issues.push({ field: 'accountType', message: 'Choose an account type' });
@@ -132,4 +142,11 @@ async function check(db: SqlExecutor, input: AccountInput, ownId?: string): Prom
 
 function assertNoIssues(issues: AccountIssue[]): void {
   if (issues.length > 0) throw new ValidationError(issues);
+}
+
+const isRecurring = async (db: SqlExecutor, id: string) =>
+  (await db.getFirst('SELECT 1 AS used FROM recurring_transactions WHERE account_id = ? LIMIT 1', [id])) !== null;
+
+async function assertNotRecurring(db: SqlExecutor, id: string): Promise<void> {
+  if (await isRecurring(db, id)) throw new InUseError('A recurring transaction uses this account. Stop that first');
 }
