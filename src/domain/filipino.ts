@@ -397,6 +397,27 @@ export const FILIPINO = {
   'Names of categories stay as they are. You can rename them under Categories.':
     'Hindi magbabago ang pangalan ng mga kategorya. Mapapalitan mo ang mga ito sa Mga kategorya.',
   'Vibrate when a button is tapped:': 'Mag-vibrate kapag nag-tap ng button:',
+
+  // Reminders
+  Reminders: 'Mga paalala',
+  'Reminders come from this phone and never show amounts or names. They work without internet.':
+    'Mula sa teleponong ito ang mga paalala at hindi kailanman nagpapakita ng halaga o pangalan. Gumagana ang mga ito kahit walang internet.',
+  'Remind me when a recurring transaction is due:': 'Paalalahanan ako sa takdang petsa ng paulit-ulit na transaksyon:',
+  'Remind me every day to record my spending:': 'Paalalahanan ako araw-araw na itala ang aking gastos:',
+  'Time of the due date reminder': 'Oras ng paalala sa takdang petsa',
+  'Time of the daily reminder': 'Oras ng araw-araw na paalala',
+  'Time (HH:MM), 24-hour clock': 'Oras (HH:MM), 24 oras na format',
+  'Save times': 'I-save ang mga oras',
+  'Notifications are not allowed for this app, so no reminders will come.':
+    'Hindi pinapayagan ang mga notification para sa app na ito, kaya walang darating na paalala.',
+  'Allow notifications': 'Payagan ang mga notification',
+  'Saved, but the reminders could not be updated: {problem}':
+    'Na-save na, pero hindi na-update ang mga paalala: {problem}',
+  'Recurring transactions': 'Mga paulit-ulit na transaksyon',
+  'Something is due today. Open the app to see it.': 'May nakatakda ngayong araw. Buksan ang app para makita ito.',
+  'Record your spending': 'Itala ang iyong gastos',
+  'Take a moment to add what you spent today.': 'Maglaan ng sandali para idagdag ang ginastos mo ngayong araw.',
+
   Periods: 'Mga panahon',
   'The month starts on day (1 to 31). A shorter month starts on its last day.':
     'Nagsisimula ang buwan sa araw na (1 hanggang 31). Sa huling araw nagsisimula ang mas maikling buwan.',
@@ -533,4 +554,5 @@ export const ERRORS: Readonly<Record<string, string>> = {
 
   'The month must start on a day from 1 to 31': 'Dapat magsimula ang buwan sa araw na 1 hanggang 31',
   'Choose the first day of the week': 'Pumili ng unang araw ng linggo',
+  'Enter the time as HH:MM, from 00:00 to 23:59': 'Ilagay ang oras bilang HH:MM, mula 00:00 hanggang 23:59',
 };

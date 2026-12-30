@@ -7,6 +7,7 @@ import { displayAmount } from '../domain/display.ts';
 import type { TransactionFilter } from '../domain/transaction-filter.ts';
 import { translateError, translator, type PlainText } from '../domain/translate.ts';
 import { LANGUAGES, type DisplaySettings, type Frequency, type Language } from '../domain/types.ts';
+import { refreshReminders } from '../reminders/reminders.ts';
 import { createSettingsRepository } from '../repositories/settings.ts';
 import { themeFor } from './theme.ts';
 
@@ -89,6 +90,7 @@ function useDisplayValue(db: Database, initial: DisplaySettings) {
     } catch (error) {
       texts.alertProblem(error);
     }
+    refreshReminders(db);
   }, [db, texts]);
 
   return useMemo(

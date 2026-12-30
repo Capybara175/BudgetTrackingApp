@@ -9,7 +9,7 @@ import { initializeDatabase } from '../src/db/initialize.ts';
 import { migrate } from '../src/db/migrate.ts';
 import { migrations } from '../src/db/migrations.ts';
 import { displayAmount, HIDDEN_AMOUNT } from '../src/domain/display.ts';
-import { DEFAULT_DISPLAY, type DisplaySettings } from '../src/domain/types.ts';
+import { DEFAULT_DISPLAY, DEFAULT_REMINDERS, type DisplaySettings } from '../src/domain/types.ts';
 import { createBackupRepository } from '../src/repositories/backup.ts';
 import { createSettingsRepository } from '../src/repositories/settings.ts';
 import { openNodeConnection } from './support/node-sqlite.ts';
@@ -19,8 +19,8 @@ const CHANGED: DisplaySettings = {
 };
 
 const displayOf = async (settings: ReturnType<typeof createSettingsRepository>) => {
-  const { preferredCurrencyCode: _c, monthStartDay: _m, firstDayOfWeek: _f, ...display } = await settings.get();
-  return display;
+  const all = await settings.get();
+  return Object.fromEntries(Object.keys(DEFAULT_DISPLAY).map((key) => [key, all[key as keyof DisplaySettings]]));
 };
 
 const shown: [minor: number, code: string, settings: Partial<DisplaySettings>, text: string][] = [
@@ -76,7 +76,7 @@ test('changing one display setting leaves everything else alone', async () => {
   await settings.setDisplay({ language: 'fil' });
   await settings.setDisplay({});
   assert.deepEqual(await settings.get(), {
-    ...DEFAULT_DISPLAY, language: 'fil', preferredCurrencyCode: 'PHP', monthStartDay: 15, firstDayOfWeek: 0,
+    ...DEFAULT_DISPLAY, ...DEFAULT_REMINDERS, language: 'fil', preferredCurrencyCode: 'PHP', monthStartDay: 15, firstDayOfWeek: 0,
   });
 });
 
@@ -94,7 +94,7 @@ test('upgrading a version 7 database keeps the settings and adds the defaults', 
   await db.run("UPDATE settings SET preferred_currency_code = 'PHP', month_start_day = 15");
   await migrate(db, migrations);
   assert.deepEqual(await createSettingsRepository(db).get(), {
-    ...DEFAULT_DISPLAY, preferredCurrencyCode: 'PHP', monthStartDay: 15, firstDayOfWeek: 1,
+    ...DEFAULT_DISPLAY, ...DEFAULT_REMINDERS, preferredCurrencyCode: 'PHP', monthStartDay: 15, firstDayOfWeek: 1,
   });
 });
 
@@ -109,7 +109,7 @@ test('a backup keeps the display settings, and a version 5 backup gets the defau
   assert.deepEqual(await displayOf(settings), CHANGED);
 
   const file = JSON.parse(text);
-  assert.equal(file.version, 6);
+  assert.equal(file.version, 7);
   file.version = 5;
   for (const column of ['number_format', 'hides_zero_decimals', 'appearance', 'language', 'hides_amounts', 'uses_haptics']) {
     assert.ok(delete file.tables.settings[0][column]);

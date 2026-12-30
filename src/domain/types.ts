@@ -137,7 +137,25 @@ export const DEFAULT_DISPLAY: DisplaySettings = {
   usesHaptics: true,
 };
 
-export interface Settings extends DisplaySettings {
+/** Times are `HH:MM` in the phone's own time zone. They are kept while the reminder is off. */
+export interface ReminderSettings {
+  /** On each date on which a recurring transaction is due. */
+  remindsOfDue: boolean;
+  dueReminderTime: string;
+  /** Every day, to record spending. */
+  remindsDaily: boolean;
+  dailyReminderTime: string;
+}
+
+/** The same as in the database. */
+export const DEFAULT_REMINDERS: ReminderSettings = {
+  remindsOfDue: false,
+  dueReminderTime: '09:00',
+  remindsDaily: false,
+  dailyReminderTime: '20:00',
+};
+
+export interface Settings extends DisplaySettings, ReminderSettings {
   /** Null until the user chooses one. */
   preferredCurrencyCode: string | null;
   /** 1 to 31. A shorter month starts on its last day. */

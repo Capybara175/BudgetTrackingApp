@@ -83,6 +83,10 @@ export const BACKUP_COLUMNS = {
     'language',
     'hides_amounts',
     'uses_haptics',
+    'reminds_of_due',
+    'due_reminder_time',
+    'reminds_daily',
+    'daily_reminder_time',
   ],
 } as const;
 
@@ -91,7 +95,7 @@ const TABLES = Object.keys(BACKUP_COLUMNS) as Table[];
 type Row = Record<string, SqlValue>;
 
 const FORMAT = 'budget-tracker-backup';
-const VERSION = 6;
+const VERSION = 7;
 
 interface Backup {
   createdAt: string;
@@ -246,6 +250,12 @@ const NEW_IN_VERSION_6 = {
   hides_amounts: 0,
   uses_haptics: 1,
 };
+const NEW_IN_VERSION_7 = {
+  reminds_of_due: 0,
+  due_reminder_time: '09:00',
+  reminds_daily: 0,
+  daily_reminder_time: '20:00',
+};
 
 /** Fills in what did not exist yet when an older version of the app made the file. */
 function upgrade(tables: Record<string, unknown>, version: number): Record<string, unknown> {
@@ -253,8 +263,12 @@ function upgrade(tables: Record<string, unknown>, version: number): Record<strin
   if (version < 2) Object.assign(upgraded, { savings_goals: [], savings_entries: [] });
   if (version < 4) Object.assign(upgraded, { budgets: [], budget_categories: [] });
   // Version 5 only added the frequency "workday", which older versions of the app do not know.
-  if (version < 6 && Array.isArray(tables.settings)) {
-    const added = { ...(version < 3 ? NEW_IN_VERSION_3 : {}), ...NEW_IN_VERSION_6 };
+  if (version < 7 && Array.isArray(tables.settings)) {
+    const added = {
+      ...(version < 3 ? NEW_IN_VERSION_3 : {}),
+      ...(version < 6 ? NEW_IN_VERSION_6 : {}),
+      ...NEW_IN_VERSION_7,
+    };
     upgraded.settings = tables.settings.map((row: unknown) => (isObject(row) ? { ...row, ...added } : row));
   }
   return upgraded;

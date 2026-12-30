@@ -4,7 +4,7 @@ Offline personal finance app: Expo SDK 58, React Native, TypeScript, SQLite on t
 
 **Status:** Transactions, categories, accounts, filters, search, sorting, a summary, analytics, balances, recurring transactions, savings
 goals, budgets, CSV import and export, full backup and restore, erasing all data, and display preferences (English or
-Filipino, light or dark, number format, hidden amounts), on deliberately plain screens.
+Filipino, light or dark, number format, hidden amounts), and optional reminders, on deliberately plain screens.
 
 ## Run it
 
@@ -27,7 +27,8 @@ npm test
 ```
 
 Tests run the app's real SQL and migrations on Node's built-in SQLite. They do not exercise the
-`expo-sqlite` adapter in `src/db/open.ts`, the file handling in `src/files` or the screens; those need a
+`expo-sqlite` adapter in `src/db/open.ts`, the file handling in `src/files`, the phone's notifications in
+`src/reminders/reminders.ts` or the screens; those need a
 device.
 
 ## Structure
@@ -36,6 +37,7 @@ device.
 - `src/db`: connection, transactions and migrations
 - `src/repositories`: typed data access; the only place for queries. UI code never contains SQL.
 - `src/files`: choosing and sharing files
+- `src/reminders`: keeping the phone's notifications in step with the database
 - `src/ui`: screens
 - `tests`: Node tests
 
@@ -98,6 +100,24 @@ Local imports include the `.ts` extension so that Node can run the same files as
 - Restoring a backup also restores its display settings. Backups from before these settings existed set them to the defaults,
   so amounts are then shown. Erasing all data sets the defaults too.
 - In the app's own Android builds, following the phone's appearance may also need `expo-system-ui`. This has not been tested.
+
+## Reminders
+
+- Two local notifications, both off at first: one on each date on which a recurring transaction is due, and a daily one to
+  record spending. Each has its own time. The phone asks for permission when one is turned on.
+- They never contain amounts, names or notes, because they are shown on a locked phone.
+- Several transactions due on one date share one reminder. It also comes if opening the app earlier that day already added
+  them, unless that recurring transaction is then given a new next date or stopped.
+- `src/domain/reminders.ts` works out what should be waiting, and `src/reminders/sync.ts` cancels and schedules only the
+  difference. It runs when the app opens or returns to the front, and after any change to recurring transactions, reminder
+  settings or language, and after restoring or erasing. After a new kind of change, call `refreshReminders`.
+- Only the nearest 60 due dates are scheduled, because iOS keeps at most 64. Opening the app plans the next ones. After
+  moving to another time zone, due reminders keep the old zone's time until the app is opened.
+- Without permission everything else works, and Preferences says why no reminders come.
+- On Android they can come some minutes late, because the app does not ask for exact alarms. Not tested on Android.
+- `expo-notifications` can also do push notifications. The app never asks for a push token, and the push entitlement is
+  turned off in `app.json`. Expo Go shows a warning about missing push support, which does not matter here.
+- A restored backup brings its reminder settings along, but the new phone must still allow notifications.
 
 ## Summary
 
@@ -232,7 +252,7 @@ Each runs in its own transaction. The app refuses to open a database made by a n
 
 - **The database is not encrypted by the app.** It is an ordinary SQLite file protected only by the
   phone's own lock and storage protection. SQLCipher would need a custom native build, not Expo Go.
-- The app makes no network calls of its own and has no analytics or accounts.
+- The app makes no network calls of its own and has no analytics or accounts. Reminders are scheduled on the phone itself.
 - In the app's own Android builds, cloud backup is turned off (`allowBackup: false`), so there is no
   Google Drive copy to restore after an uninstall. On Android 12+, some manufacturers' phone-to-phone
   transfer may still copy the data. Expo Go ignores this setting and uses its own backup rules.

@@ -6,6 +6,7 @@ import type { Database } from './src/db/database.ts';
 import { getDatabase } from './src/db/open.ts';
 import { translator } from './src/domain/translate.ts';
 import type { Settings } from './src/domain/types.ts';
+import { refreshReminders } from './src/reminders/reminders.ts';
 import { createRecurringRepository } from './src/repositories/recurring.ts';
 import { createSettingsRepository } from './src/repositories/settings.ts';
 import { AccountsScreen } from './src/ui/AccountsScreen.tsx';
@@ -120,7 +121,9 @@ function Pages({ db }: { db: Database }) {
             if (active && added > 0) setRevision((current) => current + 1);
           },
           (error: unknown) => Alert.alert(t('Recurring transactions could not be added'), messageOf(error)),
-        );
+        )
+        // Plans further ahead, and also runs when the language changes, because this effect uses it.
+        .then(() => refreshReminders(db));
     void addDue();
     // The app can stay in memory for days, so check again whenever it returns to the front.
     const subscription = AppState.addEventListener('change', (state) => {

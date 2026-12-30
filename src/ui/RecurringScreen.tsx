@@ -5,6 +5,7 @@ import { toIsoDate } from '../domain/date.ts';
 import { formatAmount } from '../domain/money.ts';
 import { editedNextDate } from '../domain/recurrence.ts';
 import { FREQUENCIES, type Account, type Category, type Frequency } from '../domain/types.ts';
+import { refreshReminders } from '../reminders/reminders.ts';
 import { createAccountsRepository } from '../repositories/accounts.ts';
 import { createCategoriesRepository } from '../repositories/categories.ts';
 import { createRecurringRepository, type RecurringWithNext } from '../repositories/recurring.ts';
@@ -84,6 +85,7 @@ export function RecurringScreen({ db, revision }: ScreenProps) {
   async function saveChanges(item: RecurringWithNext) {
     const nextDate = editedNextDate(fields.date, item, frequency);
     await repository.update(item.id, { ...readFields(fields), frequency, nextDate, endDate: endDate.trim() || null });
+    refreshReminders(db);
     reset(preferredCurrency);
     setMessage(t('Saved'));
     try {
@@ -108,6 +110,7 @@ export function RecurringScreen({ db, revision }: ScreenProps) {
         startDate: fields.date.trim() || toIsoDate(new Date()),
         endDate: endDate.trim() || null,
       });
+      refreshReminders(db);
       reset(input.currencyCode);
       setMessage(t('Saved'));
       try {
@@ -128,6 +131,7 @@ export function RecurringScreen({ db, revision }: ScreenProps) {
   async function stop(id: string) {
     try {
       await repository.delete(id);
+      refreshReminders(db);
       if (editing?.id === id) {
         setMessage('');
         reset(preferredCurrency);

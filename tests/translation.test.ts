@@ -69,15 +69,18 @@ test('no screen has text that is not translated', () => {
 test('every error message has a translation', () => {
   const INTERNAL = new Set([
     'Undo the trial restore', 'Import plan is incomplete', 'Could not generate an id', 'Settings row is missing', 'Unsupported currency code', 'Unknown display setting',
+    'Budget Tracker',
   ]);
   const missing: string[] = [];
   let count = 0;
-  for (const path of [...filesIn('src/domain'), ...filesIn('src/repositories'), ...filesIn('src/files')]) {
+  for (const path of [...filesIn('src/domain'), ...filesIn('src/repositories'), ...filesIn('src/files'), ...filesIn('src/reminders')]) {
     if (path.endsWith('filipino.ts')) continue;
     visit(parse(path), (node) => {
       const text = textOf(node);
       if (text === null || !/^[A-Z][a-z-]* /.test(text) || INTERNAL.has(text)) return;
       if (ts.isTypeNode(node.parent)) return;
+      // The type check already makes sure that this has a translation.
+      if (ts.isCallExpression(node.parent) && node.parent.expression.getText() === 't') return;
       count += 1;
       if (translateError(text, 'fil') === text) missing.push(at(node));
     });

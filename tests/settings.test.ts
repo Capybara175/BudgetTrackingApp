@@ -6,13 +6,13 @@ import { initializeDatabase } from '../src/db/initialize.ts';
 import { migrate } from '../src/db/migrate.ts';
 import { migrations } from '../src/db/migrations.ts';
 import { ValidationError } from '../src/domain/errors.ts';
-import { DEFAULT_DISPLAY } from '../src/domain/types.ts';
+import { DEFAULT_DISPLAY, DEFAULT_REMINDERS } from '../src/domain/types.ts';
 import { createSettingsRepository } from '../src/repositories/settings.ts';
 import { openNodeConnection } from './support/node-sqlite.ts';
 
 const setup = async () => createSettingsRepository(await initializeDatabase(openNodeConnection()));
 
-const DEFAULTS = { ...DEFAULT_DISPLAY, preferredCurrencyCode: null, monthStartDay: 1, firstDayOfWeek: 1 };
+const DEFAULTS = { ...DEFAULT_DISPLAY, ...DEFAULT_REMINDERS, preferredCurrencyCode: null, monthStartDay: 1, firstDayOfWeek: 1 };
 
 test('no currency is assumed before the user chooses one', async () => {
   assert.deepEqual(await (await setup()).get(), DEFAULTS);

@@ -5,6 +5,7 @@ import type { Database } from '../db/database.ts';
 import { toIsoDate } from '../domain/date.ts';
 import { formatAmount } from '../domain/money.ts';
 import { FREQUENCIES, type Account, type Category, type Frequency, type Transaction } from '../domain/types.ts';
+import { refreshReminders } from '../reminders/reminders.ts';
 import { createRecurringRepository } from '../repositories/recurring.ts';
 import { createSettingsRepository } from '../repositories/settings.ts';
 import { createTransactionsRepository } from '../repositories/transactions.ts';
@@ -72,6 +73,7 @@ export function EntryForm({
       startDate: date,
       endDate: null,
     });
+    refreshReminders(db);
     return t('Saved. Transactions added: {count}. Next: {date}. Change or stop it under Recurring.', {
       count: added,
       date: recurring.nextDate ?? '–',

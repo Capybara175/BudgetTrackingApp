@@ -32,6 +32,21 @@ export function Options<Value extends string | null | undefined>({ options, sele
   );
 }
 
+/** For a setting that is on or off. */
+export function YesOrNo({ value, onChange }: { value: boolean; onChange(value: boolean): void }) {
+  const { t } = useDisplay();
+  return (
+    <Options<'yes' | 'no'>
+      options={[
+        { value: 'yes', label: t('yes') },
+        { value: 'no', label: t('no') },
+      ]}
+      selected={value ? 'yes' : 'no'}
+      onSelect={(chosen) => onChange(chosen === 'yes')}
+    />
+  );
+}
+
 const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'] as const;
 
 /** Heads the columns of a calendar. */

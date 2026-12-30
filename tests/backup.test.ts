@@ -225,7 +225,7 @@ test('a version 3 backup, made before budgets existed, still restores', async ()
 test('a version 4 backup, made before work days existed, still restores', async () => {
   const source = await setupSample();
   const file = JSON.parse(await source.backup.create()) as BackupFile;
-  assert.equal(file.version, 6);
+  assert.equal(file.version, 7);
   file.version = 4;
   const target = await setup();
   await target.backup.restore(JSON.stringify(file));

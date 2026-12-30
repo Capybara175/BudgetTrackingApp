@@ -242,4 +242,16 @@ export const migrations: readonly Migration[] = [
       ALTER TABLE settings ADD COLUMN uses_haptics INTEGER NOT NULL DEFAULT 1 CHECK (uses_haptics IN (0, 1));
     `,
   },
+  {
+    // Reminders. Times are HH:MM in the phone's own time zone.
+    version: 9,
+    sql: `
+      ALTER TABLE settings ADD COLUMN reminds_of_due INTEGER NOT NULL DEFAULT 0 CHECK (reminds_of_due IN (0, 1));
+      ALTER TABLE settings ADD COLUMN due_reminder_time TEXT NOT NULL DEFAULT '09:00'
+        CHECK (due_reminder_time GLOB '[0-2][0-9]:[0-5][0-9]' AND due_reminder_time < '24:00');
+      ALTER TABLE settings ADD COLUMN reminds_daily INTEGER NOT NULL DEFAULT 0 CHECK (reminds_daily IN (0, 1));
+      ALTER TABLE settings ADD COLUMN daily_reminder_time TEXT NOT NULL DEFAULT '20:00'
+        CHECK (daily_reminder_time GLOB '[0-2][0-9]:[0-5][0-9]' AND daily_reminder_time < '24:00');
+    `,
+  },
 ];

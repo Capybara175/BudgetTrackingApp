@@ -5,7 +5,8 @@ import { APPEARANCES, NUMBER_FORMATS, type DisplaySettings, type Language } from
 import { useDisplay } from './display.tsx';
 import { Text } from './elements.tsx';
 import { PeriodSection } from './PeriodSection.tsx';
-import { Options, type ScreenProps } from './shared.tsx';
+import { ReminderSection } from './ReminderSection.tsx';
+import { Options, YesOrNo, type ScreenProps } from './shared.tsx';
 
 const APPEARANCE_LABELS = { system: 'same as phone', light: 'light', dark: 'dark' } as const;
 
@@ -16,14 +17,7 @@ export function PreferencesScreen({ db }: ScreenProps) {
     displayAmount(123_450, 'PHP', { ...settings, numberFormat, hidesAmounts: false });
 
   const yesOrNo = (setting: 'hidesZeroDecimals' | 'hidesAmounts' | 'usesHaptics') => (
-    <Options<'yes' | 'no'>
-      options={[
-        { value: 'yes', label: t('yes') },
-        { value: 'no', label: t('no') },
-      ]}
-      selected={settings[setting] ? 'yes' : 'no'}
-      onSelect={(value) => void update({ [setting]: value === 'yes' })}
-    />
+    <YesOrNo value={settings[setting]} onChange={(value) => void update({ [setting]: value })} />
   );
 
   return (
@@ -67,6 +61,7 @@ export function PreferencesScreen({ db }: ScreenProps) {
       <Text>{t('Vibrate when a button is tapped:')}</Text>
       {yesOrNo('usesHaptics')}
 
+      <ReminderSection db={db} />
       <PeriodSection db={db} />
     </ScrollView>
   );
