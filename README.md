@@ -2,8 +2,8 @@
 
 Offline personal finance app: Expo SDK 58, React Native, TypeScript, SQLite on the device.
 
-**Status:** Milestone 5. Transactions, categories, accounts, filters, totals, balances, recurring
-transactions, CSV import and export, and full backup and restore, on deliberately plain screens.
+**Status:** Transactions, categories, accounts, filters, totals, balances, recurring transactions, savings
+goals, CSV import and export, and full backup and restore, on deliberately plain screens.
 
 ## Run it
 
@@ -78,6 +78,24 @@ Local imports include the `.ts` extension so that Node can run the same files as
 - The start date can be at most a year ago, so that a mistyped year cannot add years of transactions.
 - They cannot be edited. To change one, delete it and add a new one; what it already added stays.
 
+## Savings goals
+
+- Saving sets money aside inside an account. It never adds a transaction, so income, expenses and balances do not
+  change and nothing is counted twice. An account shows its balance, what is set aside, and the rest as available.
+- Available may be negative. The app shows that but does not prevent it.
+- A goal without an account only tracks progress.
+- A goal has either a target amount or numbered boxes. Box 1 is worth the first amount, box 2 twice that, and so on;
+  the target is their sum. Each box can be filled once.
+- The saved amount is always calculated from the entries, never stored. It cannot go below zero, and entries
+  cannot be dated in the future.
+- A withdrawal leaves boxes filled. Deleting an entry corrects a mistake and opens its box again.
+- Once a goal has entries, its currency and boxes cannot change.
+- A paused goal takes no contributions, but its money stays set aside. Reaching the target changes nothing by itself.
+- Completing a goal stops setting its money aside, so record the purchase as a normal expense. Reopening reverses it.
+- Deleting a goal deletes its entries. Transactions and balances do not change.
+- An account used by a goal cannot be deleted, and cannot be archived until the goal is completed.
+- Moving money between accounts cannot be recorded; the app has no transfers.
+
 ## CSV
 
 - Columns: `date,type,amount,currency,category,account,note`. Dates are `YYYY-MM-DD` and amounts use a decimal
@@ -89,7 +107,7 @@ Local imports include the `.ts` extension so that Node can run the same files as
 - Missing categories and accounts are created. New accounts get the type "other" and a zero opening balance.
 - Text that a spreadsheet would run as a formula is exported with a leading apostrophe, which import removes.
 - **It is not a full backup** (see below): it leaves out opening balances, account types, archived states, recurring
-  transactions and settings.
+  transactions, savings goals and settings.
 
 ## Backup and restore
 

@@ -35,7 +35,10 @@ const refusesFields = (promise: Promise<unknown>, ...fields: string[]) =>
 test('a created account is listed with its opening balance as its balance', async () => {
   const { accounts } = await setup();
   const created = await accounts.create({ ...CARD, name: ' Card ' });
-  assert.deepEqual(created, { ...CARD, id: created.id, isArchived: false, createdAt: T0, updatedAt: T0, balanceMinor: -5000 });
+  assert.deepEqual(created, {
+    ...CARD, id: created.id, isArchived: false, createdAt: T0, updatedAt: T0,
+    balanceMinor: -5000, setAsideMinor: 0, availableMinor: -5000,
+  });
   assert.deepEqual(await accounts.list(), [created]);
 });
 
@@ -86,7 +89,7 @@ test('an unused account can be edited completely', async () => {
   setTime(T1);
   const changed: AccountInput = { name: 'Bank', accountType: 'bank', currencyCode: 'USD', openingBalanceMinor: 7 };
   assert.deepEqual(await accounts.update(id, changed), {
-    ...changed, id, isArchived: false, createdAt: T0, updatedAt: T1, balanceMinor: 7,
+    ...changed, id, isArchived: false, createdAt: T0, updatedAt: T1, balanceMinor: 7, setAsideMinor: 0, availableMinor: 7,
   });
 });
 

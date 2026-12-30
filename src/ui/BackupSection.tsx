@@ -82,7 +82,7 @@ export function BackupSection({ db, onRestored }: Props) {
           <Text style={styles.strong}>Backup from {new Date(pending.preview.createdAt).toLocaleString()}</Text>
           <Text>
             Transactions: {pending.preview.transactions}, accounts: {pending.preview.accounts}, categories:{' '}
-            {pending.preview.categories}, recurring: {pending.preview.recurring}
+            {pending.preview.categories}, recurring: {pending.preview.recurring}, savings goals: {pending.preview.goals}
           </Text>
           <Text style={styles.problem}>
             Restoring replaces everything in the app, including {pending.preview.replacedTransactions} transactions.

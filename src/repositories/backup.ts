@@ -46,6 +46,30 @@ export const BACKUP_COLUMNS = {
     'created_at',
     'updated_at',
   ],
+  savings_goals: [
+    'id',
+    'name',
+    'currency_code',
+    'account_id',
+    'target_minor',
+    'target_date',
+    'box_step_minor',
+    'box_count',
+    'status',
+    'created_at',
+    'updated_at',
+  ],
+  savings_entries: [
+    'id',
+    'goal_id',
+    'type',
+    'amount_minor',
+    'entry_date',
+    'box_number',
+    'note',
+    'created_at',
+    'updated_at',
+  ],
   settings: ['id', 'preferred_currency_code'],
 } as const;
 
@@ -54,7 +78,8 @@ const TABLES = Object.keys(BACKUP_COLUMNS) as Table[];
 type Row = Record<string, SqlValue>;
 
 const FORMAT = 'budget-tracker-backup';
-const VERSION = 1;
+/** Version 1 had no savings tables. */
+const VERSION = 2;
 
 interface Backup {
   createdAt: string;
@@ -67,6 +92,7 @@ export interface BackupPreview {
   accounts: number;
   categories: number;
   recurring: number;
+  goals: number;
   /** Transactions now in the app, which restoring would remove. */
   replacedTransactions: number;
 }
@@ -103,6 +129,7 @@ export function createBackupRepository(db: Database, now: () => Date = () => new
         accounts: tables.accounts.length,
         categories: tables.categories.length,
         recurring: tables.recurring_transactions.length,
+        goals: tables.savings_goals.length,
         replacedTransactions: current?.count ?? 0,
       };
     },
@@ -167,8 +194,8 @@ function readBackup(text: string): Backup {
   if (typeof file.version === 'number' && file.version > VERSION) {
     throw refuse('This backup was made by a newer version of the app. Update the app first');
   }
-  const { createdAt, tables } = file;
-  if (file.version !== VERSION || typeof createdAt !== 'string' || !isObject(tables)) throw damaged();
+  const { createdAt, tables, version } = file;
+  if ((version !== 1 && version !== VERSION) || typeof createdAt !== 'string' || !isObject(tables)) throw damaged();
   if (Number.isNaN(Date.parse(createdAt))) throw damaged();
 
   const rowsOf = (table: Table): Row[] => {
@@ -183,6 +210,8 @@ function readBackup(text: string): Backup {
       accounts: rowsOf('accounts'),
       transactions: rowsOf('transactions'),
       recurring_transactions: rowsOf('recurring_transactions'),
+      savings_goals: version === 1 ? [] : rowsOf('savings_goals'),
+      savings_entries: version === 1 ? [] : rowsOf('savings_entries'),
       settings: rowsOf('settings'),
     },
   };
@@ -203,7 +232,12 @@ function isRow(row: unknown, table: Table): row is Row {
 /** Rules that the repositories enforce but the database schema cannot. */
 function checkBeyondSchema(tables: Backup['tables']): void {
   const currencies = [
-    ...[...tables.accounts, ...tables.transactions, ...tables.recurring_transactions].map((row) => row.currency_code),
+    ...[
+      ...tables.accounts,
+      ...tables.transactions,
+      ...tables.recurring_transactions,
+      ...tables.savings_goals,
+    ].map((row) => row.currency_code),
     ...tables.settings.map((row) => row.preferred_currency_code).filter((code) => code !== null),
   ];
   // Checked once per distinct code, because there can be many thousands of rows.
@@ -212,5 +246,33 @@ function checkBeyondSchema(tables: Backup['tables']): void {
   const isUnique = (keys: string[]) => new Set(keys).size === keys.length;
   if (!isUnique(tables.categories.map((row) => `${row.type}:${nameKey(String(row.name))}`))) throw damaged();
   if (!isUnique(tables.accounts.map((row) => nameKey(String(row.name))))) throw damaged();
+  if (!isUnique(tables.savings_goals.map((row) => nameKey(String(row.name))))) throw damaged();
   if (tables.settings.length !== 1) throw damaged();
+  checkSavings(tables);
+}
+
+function checkSavings(tables: Backup['tables']): void {
+  const goals = new Map(tables.savings_goals.map((goal) => [goal.id, goal]));
+  const saved = new Map<SqlValue | undefined, bigint>();
+  for (const { goal_id, type, amount_minor, box_number } of tables.savings_entries) {
+    const goal = goals.get(goal_id ?? null);
+    if (!goal || !Number.isSafeInteger(amount_minor)) throw damaged();
+    if (typeof box_number === 'number') {
+      const isInChallenge = typeof goal.box_count === 'number' && box_number <= goal.box_count;
+      if (!isInChallenge || amount_minor !== Number(goal.box_step_minor) * box_number) throw damaged();
+    }
+    const amount = BigInt(Number(amount_minor));
+    saved.set(goal_id, (saved.get(goal_id) ?? 0n) + (type === 'contribution' ? amount : -amount));
+  }
+  // The app refuses to show larger totals, so accepting one would leave a screen that cannot open.
+  const max = BigInt(Number.MAX_SAFE_INTEGER);
+  const setAside = new Map<SqlValue, bigint>();
+  for (const { id, account_id, status } of tables.savings_goals) {
+    const total = saved.get(id) ?? 0n;
+    if (total < 0n || total > max) throw damaged();
+    if (typeof account_id !== 'string' || status === 'completed') continue;
+    const accountTotal = (setAside.get(account_id) ?? 0n) + total;
+    if (accountTotal > max) throw damaged();
+    setAside.set(account_id, accountTotal);
+  }
 }

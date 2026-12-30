@@ -9,6 +9,7 @@ import { AccountsScreen } from './src/ui/AccountsScreen.tsx';
 import { CategoriesScreen } from './src/ui/CategoriesScreen.tsx';
 import { DataScreen } from './src/ui/DataScreen.tsx';
 import { RecurringScreen } from './src/ui/RecurringScreen.tsx';
+import { SavingsScreen } from './src/ui/SavingsScreen.tsx';
 import { messageOf } from './src/ui/shared.tsx';
 import { TransactionsScreen } from './src/ui/TransactionsScreen.tsx';
 
@@ -17,6 +18,7 @@ const SCREENS = {
   Transactions: TransactionsScreen,
   Categories: CategoriesScreen,
   Accounts: AccountsScreen,
+  Savings: SavingsScreen,
   Recurring: RecurringScreen,
   Data: DataScreen,
 };

@@ -114,4 +114,42 @@ export const migrations: readonly Migration[] = [
       CREATE INDEX recurring_by_account ON recurring_transactions (account_id, currency_code);
     `,
   },
+  {
+    // `account_id` has the same composite foreign key as `transactions`, so currencies always match.
+    version: 4,
+    sql: `
+      CREATE TABLE savings_goals (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+        currency_code TEXT NOT NULL CHECK (currency_code GLOB '[A-Z][A-Z][A-Z]'),
+        account_id TEXT,
+        target_minor INTEGER NOT NULL CHECK (target_minor BETWEEN 1 AND 9007199254740991),
+        target_date TEXT CHECK (target_date IS NULL OR date(target_date) IS target_date),
+        box_step_minor INTEGER CHECK (box_step_minor BETWEEN 1 AND 9007199254740991),
+        box_count INTEGER CHECK (box_count BETWEEN 1 AND 366),
+        status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'paused', 'completed')),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        CHECK ((box_step_minor IS NULL) = (box_count IS NULL)),
+        CHECK (box_count IS NULL OR target_minor = box_step_minor * (box_count * (box_count + 1) / 2)),
+        FOREIGN KEY (account_id, currency_code) REFERENCES accounts (id, currency_code)
+          ON DELETE RESTRICT ON UPDATE RESTRICT
+      ) STRICT;
+
+      CREATE INDEX savings_goals_by_account ON savings_goals (account_id, currency_code);
+
+      CREATE TABLE savings_entries (
+        id TEXT PRIMARY KEY NOT NULL,
+        goal_id TEXT NOT NULL REFERENCES savings_goals (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+        type TEXT NOT NULL CHECK (type IN ('contribution', 'withdrawal')),
+        amount_minor INTEGER NOT NULL CHECK (amount_minor BETWEEN 1 AND 9007199254740991),
+        entry_date TEXT NOT NULL CHECK (date(entry_date) IS entry_date),
+        box_number INTEGER CHECK (box_number IS NULL OR (box_number >= 1 AND type = 'contribution')),
+        note TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE (goal_id, box_number)
+      ) STRICT;
+    `,
+  },
 ];

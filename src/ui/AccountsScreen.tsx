@@ -143,6 +143,12 @@ export function AccountsScreen({ db, revision }: ScreenProps) {
           <Text>
             Balance: {formatAmount(account.balanceMinor, account.currencyCode)} {account.currencyCode}
           </Text>
+          {account.setAsideMinor === 0 ? null : (
+            <Text>
+              Set aside: {formatAmount(account.setAsideMinor, account.currencyCode)} · Available:{' '}
+              {formatAmount(account.availableMinor, account.currencyCode)}
+            </Text>
+          )}
           <View style={styles.row}>
             <Button
               title="Edit"

@@ -63,6 +63,41 @@ export interface RecurringTransaction
   updatedAt: IsoTimestamp;
 }
 
+export const GOAL_STATUSES = ['active', 'paused', 'completed'] as const;
+export type GoalStatus = (typeof GOAL_STATUSES)[number];
+
+export interface SavingsGoal {
+  id: string;
+  name: string;
+  currencyCode: string;
+  /** Where the money is set aside; null if the goal only tracks progress. */
+  accountId: string | null;
+  targetMinor: number;
+  targetDate: IsoDate | null;
+  /** Amount of the first box. This and `boxCount` are null unless the goal is a box challenge. */
+  boxStepMinor: number | null;
+  boxCount: number | null;
+  status: GoalStatus;
+  createdAt: IsoTimestamp;
+  updatedAt: IsoTimestamp;
+}
+
+export const ENTRY_TYPES = ['contribution', 'withdrawal'] as const;
+
+export interface SavingsEntry {
+  id: string;
+  goalId: string;
+  type: (typeof ENTRY_TYPES)[number];
+  /** Always positive; the type carries the direction. */
+  amountMinor: number;
+  entryDate: IsoDate;
+  /** The box this contribution filled, if any. */
+  boxNumber: number | null;
+  note: string | null;
+  createdAt: IsoTimestamp;
+  updatedAt: IsoTimestamp;
+}
+
 export interface Settings {
   /** Null until the user chooses one. */
   preferredCurrencyCode: string | null;

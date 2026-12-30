@@ -6,6 +6,7 @@ import { createAccountsRepository } from '../src/repositories/accounts.ts';
 import { BACKUP_COLUMNS, createBackupRepository } from '../src/repositories/backup.ts';
 import { createCategoriesRepository } from '../src/repositories/categories.ts';
 import { createRecurringRepository } from '../src/repositories/recurring.ts';
+import { createSavingsRepository } from '../src/repositories/savings.ts';
 import { createSettingsRepository } from '../src/repositories/settings.ts';
 import { createTransactionsRepository } from '../src/repositories/transactions.ts';
 import { openNodeConnection } from './support/node-sqlite.ts';
@@ -19,6 +20,7 @@ async function setup() {
     categories: createCategoriesRepository(db),
     transactions: createTransactionsRepository(db, now),
     recurring: createRecurringRepository(db, now),
+    savings: createSavingsRepository(db, now),
     settings: createSettingsRepository(db),
   };
   const everything = async () => ({
@@ -26,6 +28,8 @@ async function setup() {
     categories: await app.categories.list(),
     transactions: await app.transactions.list(),
     recurring: await app.recurring.list(),
+    goals: await app.savings.list(),
+    entries: (await Promise.all((await app.savings.list()).map((goal) => app.savings.entries(goal.id)))).flat(),
     settings: await app.settings.get(),
   });
   return { ...app, db, backup: createBackupRepository(db, now), everything };
@@ -43,6 +47,12 @@ async function setupSample() {
   await app.recurring.addDue();
   await app.categories.setArchived('builtin-expense-health', true);
   await app.categories.rename('builtin-expense-food', 'Groceries');
+  const goal = await app.savings.create({
+    name: 'Challenge', currencyCode: 'PHP', accountId: card.id, targetDate: null, plan: { boxStepMinor: 100, boxCount: 3 },
+  });
+  await app.savings.fillBox(goal.id, 3, '2026-01-15');
+  await app.savings.addEntry(goal.id, { type: 'withdrawal', amountMinor: 50, entryDate: '2026-01-15', note: null });
+  await app.savings.setStatus(goal.id, 'paused');
   await app.settings.setPreferredCurrency('PHP');
   return app;
 }
@@ -76,6 +86,7 @@ test('the preview describes the file and what it would replace, without changing
     accounts: 1,
     categories: 13,
     recurring: 1,
+    goals: 1,
     replacedTransactions: 0,
   });
   assert.deepEqual(await target.everything(), before);
@@ -106,6 +117,27 @@ const damage: [string, (file: BackupFile) => void, RegExp][] = [
   ['a repeated id', (f) => { f.tables.transactions![1]!.id = f.tables.transactions![0]!.id; }, /damaged/],
   ['an unsupported currency', (f) => { f.tables.settings![0]!.preferred_currency_code = 'ZZZ'; }, /damaged/],
   ['two categories with the same name', (f) => { f.tables.categories!.at(-1)!.name = 'TRANSPORT'; }, /damaged/],
+  ['missing savings', (f) => { delete f.tables.savings_goals; }, /damaged/],
+  ['an entry without its goal', (f) => { f.tables.savings_goals = []; }, /damaged/],
+  ['two goals with the same name', (f) => {
+    f.tables.savings_goals!.push({ ...f.tables.savings_goals![0], id: 'copy', name: 'CHALLENGE' });
+  }, /damaged/],
+  ['an unsupported goal currency', (f) => {
+    Object.assign(f.tables.savings_goals![0]!, { currency_code: 'ZZZ', account_id: null });
+  }, /damaged/],
+  ['more withdrawn than saved', (f) => { f.tables.savings_entries![1]!.amount_minor = 301; }, /damaged/],
+  ['a goal with more saved than can be shown', (f) => {
+    const entry = { ...f.tables.savings_entries![0], box_number: null, amount_minor: Number.MAX_SAFE_INTEGER };
+    f.tables.savings_entries!.push({ ...entry, id: 'a' });
+  }, /damaged/],
+  ['an account with more set aside than can be shown', (f) => {
+    const goal = { ...f.tables.savings_goals![0], id: 'g', name: 'Second' };
+    const entry = { ...f.tables.savings_entries![0], box_number: null, amount_minor: Number.MAX_SAFE_INTEGER };
+    f.tables.savings_goals!.push(goal);
+    f.tables.savings_entries!.push({ ...entry, id: 'a', goal_id: 'g' });
+  }, /damaged/],
+  ['a box outside the challenge', (f) => { f.tables.savings_entries![0]!.box_number = 4; }, /damaged/],
+  ['a box with the wrong amount', (f) => { f.tables.savings_entries![0]!.amount_minor = 299; }, /damaged/],
   ['missing settings', (f) => { f.tables.settings = []; }, /damaged/],
 ];
 for (const [name, change, error] of damage) {
@@ -119,6 +151,24 @@ for (const [name, change, error] of damage) {
     assert.deepEqual(await app.everything(), before);
   });
 }
+
+test('a version 1 backup, made before savings existed, still restores', async () => {
+  const source = await setupSample();
+  const { goals: _g, entries: _e, ...expected } = await source.everything();
+  const file = JSON.parse(await source.backup.create()) as BackupFile;
+  file.version = 1;
+  delete file.tables.savings_goals;
+  delete file.tables.savings_entries;
+  const target = await setupSample();
+  assert.equal((await target.backup.preview(JSON.stringify(file))).goals, 0);
+  await target.backup.restore(JSON.stringify(file));
+  const { goals, entries, ...restored } = await target.everything();
+  assert.deepEqual([goals, entries], [[], []]);
+  const balances = expected.accounts.map((account) => ({
+    ...account, setAsideMinor: 0, availableMinor: account.balanceMinor,
+  }));
+  assert.deepEqual(restored, { ...expected, accounts: balances });
+});
 
 test('a full phone is not reported as a damaged file', async () => {
   const file = await (await setupSample()).backup.create();
